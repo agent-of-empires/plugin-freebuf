@@ -116,12 +116,19 @@ function parseToml(source: string): Manifest {
 describe("aoe-plugin.toml", () => {
   const manifest = parseToml(readFileSync(MANIFEST_PATH, "utf8"));
 
+  /** The declared `launch.ready_markers`, as the host reads them. */
+  const markers = (): Value[] =>
+    (manifest.sections["agent_integrations.launch"] ?? []).flatMap(
+      (launch) => (launch.ready_markers as Value[] | undefined) ?? [],
+    );
+
   it("declares the api_version that carries the agent-integration contract", () => {
     // 19 adds [[agent_integrations]] and the session.integration capability;
-    // 22 adds send_keys_enter_delay_ms to that entry. The host parses this
-    // strictly, so a host that does not know 22 rejects the manifest rather
-    // than installing one whose send timing it would silently drop.
-    expect(manifest.root.api_version).toBe(22);
+    // 22 adds send_keys_enter_delay_ms to that entry; 31 adds
+    // launch.ready_markers. The host parses this strictly, so a host that does
+    // not know 31 rejects the manifest rather than installing one whose send
+    // timing or markers it would silently drop.
+    expect(manifest.root.api_version).toBe(31);
   });
 
   it("declares the freebuff integration the worker publishes status and replies for", () => {
@@ -139,10 +146,53 @@ describe("aoe-plugin.toml", () => {
   });
 
   it("pins the host line that parses this schema", () => {
-    // v1.25.0 is the first release whose API_VERSION is 22, so it is the
+    // The floor is the first release whose API_VERSION is 31, so it is the
     // lowest host that parses this manifest. An earlier host would reject it
-    // outright, so the floor must not admit one.
-    expect(manifest.root.aoe_version).toBe(">=1.25.0, <2.0.0");
+    // outright, so the floor must not admit one. A nightly is matched as the
+    // stable release it builds on (1.26.1-nightly.YYYYMMDD reads as 1.26.0),
+    // which is why the floor has to be a stable release that ships 31.
+    expect(manifest.root.aoe_version).toBe(">=1.27.0, <2.0.0");
+  });
+
+  it("declares the ready marker that lets the host type a first task", () => {
+    // Without a marker the host refuses to type into the session at all, which
+    // is what left a suggested session launched with its task dropped.
+    const launch = manifest.sections["agent_integrations.launch"] ?? [];
+    expect(launch).toHaveLength(1);
+    expect(launch[0].ready_markers).toEqual(["Add to the current task"]);
+  });
+
+  it("declares ready markers the host will accept", () => {
+    // The host caps a declaration at 16 markers and validates each one: a
+    // trimmed-empty string, more than 128 characters, or a control or Unicode
+    // format character makes the whole manifest invalid. The cap counts
+    // characters, so it is compared in code points, not UTF-16 units.
+    for (const marker of markers()) {
+      expect(typeof marker).toBe("string");
+      expect(String(marker).trim()).not.toBe("");
+      expect([...String(marker)].length).toBeLessThanOrEqual(128);
+      // eslint-disable-next-line no-control-regex -- the host rejects these bytes
+      expect(String(marker)).not.toMatch(/[\u0000-\u001f\u007f-\u009f\p{Cf}]/u);
+    }
+    expect(markers().length).toBeLessThanOrEqual(16);
+  });
+
+  it("matches the composer the worker already classifies as the input box", () => {
+    // The marker has to be text Freebuff actually draws, or the host never
+    // types. These are the captured composer rows the pane classifier reads
+    // (test/pane.test.ts): the boxed composer since 0.2.36 and the unboxed one
+    // before it. Matching is case-insensitive substring, so one marker serves
+    // both, and it is the placeholder rather than the `▍`/`❯` glyph because
+    // the glyph also opens every prompt the transcript echoes.
+    const composers = [
+      "│  ▍Add to the current task (/ for commands)                                            │",
+      " ❯ Add to the current task",
+    ];
+    for (const composer of composers) {
+      expect(
+        markers().some((marker) => composer.toLowerCase().includes(String(marker).toLowerCase())),
+      ).toBe(true);
+    }
   });
 
   it("declares the capabilities its worker uses and nothing else", () => {
