@@ -113,6 +113,15 @@ Limits worth knowing: a stopped session has no tmux pane to send to (`aoe
 session start` it first), and the wake key `F12` lands in the TUI unbound: the
 worker reads the answer from the reply file, not from the keypress.
 
+## Structured view
+
+Not supported, by decision. A structured session is an ACP session, and
+Freebuff has no ACP server; driving the TUI to fake one is what the Freebuff
+terms of service forbid and what the backend refuses as a third-party client.
+The plugin stays in terminal view until an official `freebuff --acp` ships. See
+[docs/structured-sessions.md](docs/structured-sessions.md) for the terms, the
+allowed paths, and the gate a release has to pass.
+
 ## Status command
 
 `Freebuf: status` answers with the installed runtime version and how many of
@@ -153,6 +162,8 @@ src/
   tmux.ts              resolves a session's pane and sends the keys
   attention.ts         writes the host's per-session urgent flag
   integration.ts       writes the row-status report the host reads
+docs/
+  structured-sessions.md why structured view (ACP) is not supported
 scripts/
   write-aoe-wrapper.mjs generates the plugin-relative launcher
 test/                  worker, heartbeat, pane, dialog, reply, tmux, attention-flag, state-probe, manifest tests
