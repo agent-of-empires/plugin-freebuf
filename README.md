@@ -74,8 +74,8 @@ session stays visible in the attention order either way.
 
 ### Starting a session with its first task
 
-A suggested session, or `aoe add --tool freebuff "<task>"`, is created with a
-first task that the host types into the pane. Typing needs a readiness signal —
+A suggested session, or `aoe add --tool freebuff --prompt "<task>"`, is created
+with a first task that the host types into the pane. Typing needs a readiness signal —
 stable output cannot tell an input box from a dialog — so the manifest declares
 it:
 
