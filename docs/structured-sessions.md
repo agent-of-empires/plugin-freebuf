@@ -110,34 +110,41 @@ are open and unmerged (checked 2026-11-29).
 4. The plugin has no code path that creates a Freebuff structured session or
    sends it a turn; a test asserts the manifest advertises none.
 
-## Draft request to Freebuff
+## Request to Freebuff
 
-Post as a comment on <https://github.com/CodebuffAI/freebuff/issues/319>, or
-email support@freebuff.com. Replace the signature before sending.
+Posted 2026-11-29 as a comment on
+<https://github.com/CodebuffAI/freebuff/issues/319#issuecomment-7256529278>.
+The issue — "[Feature request] ACP Support", open since long before the plugin
+existed — had been auto-marked stale twice, so the comment also keeps it open.
+`support@freebuff.com` is the fallback if the issue goes quiet.
 
-> **Subject: ACP support for Freebuff, and permission for local ACP clients**
->
-> Hi Freebuff team,
->
+The comment, minus its AI-authorship footer:
+
 > I maintain the Agent of Empires plugin for Freebuff
-> (github.com/agent-of-empires/plugin-freebuf). AoE's structured view is an ACP
-> client, so a structured Freebuff session needs Freebuff to be the ACP server.
-> We support terminal view only today, because the Terms of Service rule out
-> driving the TUI (no wrappers or custom clients for inference, and a human must
-> initiate each session and stay present), and the backend refuses third-party
-> clients with `403 third_party_client_warning`. I'd rather ask than work around
-> it.
+> ([agent-of-empires/plugin-freebuf](https://github.com/agent-of-empires/plugin-freebuf))
+> — one more consuming-side client, after @espetro's #1611 and
+> @nicholaslilly's #1672. Two asks, then why we ship terminal-only today.
 >
-> Two questions:
+> **1. Is `--acp` still planned, and will it land in an official allowlisted
+> release?** npm `freebuff@0.2.38` still exposes only `login`, `doctor`,
+> `--continue`, `--cwd` and `--trust-agents`. The release is what unblocks us;
+> the PR alone doesn't.
 >
-> 1. Is `--acp` (PRs #1611 and #1672) still planned? An official allowlisted
->    build is the only path we can support, so the timing decides ours.
-> 2. If it ships, may a local ACP client like AoE drive it? Every turn would be
->    typed by the user in AoE's composer and every approval clicked by them —
->    no unattended turns and no automatic approvals.
+> **2. If it ships, may a local ACP client like AoE drive it?** Every turn would
+> be typed by the user in AoE's composer and every approval clicked by them —
+> no unattended turns, no automatic approvals.
 >
-> Happy to test against a dev build, keep the plugin in terminal view until it
-> is official, and document the constraint for users either way.
+> We didn't build a bridge because the Free Access and Human Use terms rule out
+> wrappers, custom clients and integrations for inference, and require a human
+> to initiate each session and stay present; the backend refuses third-party
+> clients with `403 third_party_client_warning` and records a strike. That's the
+> same wall @espetro hit, so the plugin stays terminal view only. It already
+> declares `provider_versions = [">=0.2.36, <1.0.0"]`, so an official `--acp`
+> needs no change on our side — AoE just adds a `freebuff --acp` registry
+> entry.
 >
-> Thanks,
-> <name>
+> Happy to test against a dev build once it's allowlisted, and to document the
+> constraint for users either way.
+
+Nothing moves until the gate above is met: a reply is not permission, and
+a dev build is not an allowlisted release.
