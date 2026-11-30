@@ -13,16 +13,23 @@ version = "0.2.0"
 # `session.integration` capability, which lets the host read the worker's
 # AgentIntegrationSnapshot as the session row's own status. 22 adds
 # `send_keys_enter_delay_ms` to that entry, the per-agent pause between typing a
-# message and pressing Enter. The host parses strictly, so a host that does not
-# know this schema rejects the manifest instead of ignoring the block; a
-# released host therefore refuses this release rather than installing a manifest
-# whose send timing it would silently drop.
-api_version = 22
+# message and pressing Enter. 31 adds `launch.ready_markers`, the input-box
+# markers that let the host type a suggested session's first task into the
+# pane. The host parses strictly, so a host that does not know this schema
+# rejects the manifest instead of ignoring the block; a released host therefore
+# refuses this release rather than installing a manifest whose send timing or
+# markers it would silently drop.
+api_version = 31
 # Host-app compatibility range (a different axis from api_version). The host
 # refuses install/update outside this range. Requires api_version >= 4. The floor
-# is the first release whose API_VERSION is 22, so every host the range admits
-# parses the manifest above.
-aoe_version = ">=1.25.0, <2.0.0"
+# is the first release whose API_VERSION is 31, so every host the range admits
+# parses the manifest above. No release carries 31 yet: 1.26.0 parses 25, and a
+# nightly reports the stable version it builds on (1.26.1-nightly.YYYYMMDD is
+# matched as 1.26.0), so a nightly cannot be the floor. 1.27.0 is the next stable
+# line, since release-plz bumps the minor for the features landed after v1.26.0
+# -- confirm it against the tag that actually ships 31 before merging, because a
+# floor above the running host skips loading this plugin.
+aoe_version = ">=1.27.0, <2.0.0"
 description = "An Agent of Empires plugin for the FreeBuff coding agent."
 
 # Capability grants are prompted at install and pinned to the manifest hash.
@@ -64,6 +71,33 @@ provider_versions = [">=0.2.36, <1.0.0"]
 command = "freebuff"
 replies = true
 send_keys_enter_delay_ms = 150
+
+# The composer's placeholder, which is what the host matches to know Freebuff's
+# input box is up. A suggested session (or `aoe add --prompt`) is created with a
+# task and the host types it into the pane once that box is on screen; with no
+# marker the host refuses to type, which is why a suggested session on this tool
+# used to launch and report `initial_prompt_error` with the task dropped.
+#
+# The marker is a case-insensitive substring of the pane, so it is read from the
+# placeholder Freebuff draws in an empty composer rather than from the prompt
+# glyph: `▍Add to the current task (/ for commands)` in the boxed composer since
+# 0.2.36 (see the captured panes in test/pane.test.ts) and
+# `❯ Add to the current task` in the unboxed one, so the placeholder text covers
+# both. The glyph does not: `❯` also appears on every prompt the transcript
+# echoes, and a marker that matches scrollback would tell the host a box is up
+# while a dialog is the thing on screen. Only the empty composer draws this
+# text, which is the state a freshly launched session is in, and a draft hides
+# it -- so a session already holding a draft is not an input box the host can be
+# sure of, and nothing types over the user's unsent text.
+#
+# Known limit of the contract: markers are OR'd, so there is no way to say "the
+# box is up unless it is blocked". Freebuff's concurrent-session limit modal is
+# drawn with the composer still on screen, so a session started while the
+# account is over its limit can have the task typed into that modal. The worker
+# still reports that session as `waiting`; the host does not consult it before
+# typing.
+[agent_integrations.launch]
+ready_markers = ["Add to the current task"]
 
 # Commands the plugin contributes (palette / CLI), namespaced by the host as
 # plugin.agent-of-empires.aoe-freebuf.<id>. The command-id -> worker RPC mapping
