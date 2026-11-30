@@ -4,6 +4,13 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.0](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.2.0...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* **manifest:** declare ready markers so a first task can be typed ([#51](https://github.com/agent-of-empires/plugin-freebuf/issues/51)) ([8f0261c](https://github.com/agent-of-empires/plugin-freebuf/commit/8f0261cc8f8a10c5b37feae5e9825663931b6255))
+
 ## [0.2.0](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.1.2...v0.2.0) (2026-11-26)
 
 
