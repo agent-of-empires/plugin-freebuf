@@ -124,7 +124,7 @@ describe("aoe-plugin.toml", () => {
 
   it("declares the api_version that carries the agent-integration contract", () => {
     // 19 adds [[agent_integrations]] and the session.integration capability;
-    // 22 adds send_keys_enter_delay_ms to that entry; 31 adds
+    // 22 adds launch.send_keys_enter_delay_ms; 31 adds
     // launch.ready_markers. The host parses this strictly, so a host that does
     // not know 31 rejects the manifest rather than installing one whose send
     // timing or markers it would silently drop.
@@ -140,9 +140,17 @@ describe("aoe-plugin.toml", () => {
     // Quick responses: the worker publishes the dialog's prompt and applies the
     // host's answer with the dialog's own keypresses, so it owns replies.
     expect(integrations[0].replies).toBe(true);
-    // The pause between typing a message and pressing Enter. Declared here so
+  });
+
+  it("declares the Enter delay under the integration's launch table", () => {
+    const integrations = manifest.sections.agent_integrations ?? [];
+    const launch = manifest.sections["agent_integrations.launch"] ?? [];
+    // The host reads the pause from `launch`; declaring it on the integration
+    // itself is an unknown field the host rejects. Declared in the manifest so
     // every install drives Freebuff the same way, with no user config.
-    expect(integrations[0].send_keys_enter_delay_ms).toBe(150);
+    expect(integrations[0].send_keys_enter_delay_ms).toBeUndefined();
+    expect(launch).toHaveLength(1);
+    expect(launch[0].send_keys_enter_delay_ms).toBe(150);
   });
 
   it("pins the host line that parses this schema", () => {
