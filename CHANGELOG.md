@@ -4,6 +4,13 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.1](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.3.0...v0.3.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **manifest:** nest send_keys_enter_delay_ms under launch ([#53](https://github.com/agent-of-empires/plugin-freebuf/issues/53)) ([b56a8e9](https://github.com/agent-of-empires/plugin-freebuf/commit/b56a8e96e6fb08e2eedece3953e8ac556faaf4c4))
+
 ## [0.3.0](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.2.0...v0.3.0) (2026-11-30)
 
 
