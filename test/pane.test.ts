@@ -38,6 +38,16 @@ const IDLE_PANE = [
   " ← for history · ? for help",
 ].join("\n");
 
+/** Freebuff's failed-hour box, drawn in place of the composer. */
+const RETRY_PANE = [
+  "     Row badge becomes one status icon/glyph tinted by workflow state, and the",
+  "╭──────────────────────────────────────────────────────────────╮",
+  "│ Too many Freebuff sessions on this network. Try again after   │",
+  "│ another session finishes.                                     │",
+  "│ Enter: retry  Esc: back to draft                              │",
+  "╰──────────────────────────────────────────────────────────────╯",
+].join("\n");
+
 /** Freebuff's failure surface, drawn in place of the composer like the question panel. */
 const ERROR_PANE = [
   "     Row badge becomes one status icon/glyph tinted by workflow state, and the",
@@ -270,6 +280,30 @@ describe("pane classification", () => {
       "╰──────────────────────────────────────────╯",
     ].join("\n");
     expect(classifyPane(prose)).toBe("idle");
+  });
+
+  it("reads the failed-hour box as a question, not as idle", () => {
+    // It replaces the composer, so nothing else would make the session blocked.
+    expect(classifyPane(RETRY_PANE)).toBe("waiting");
+  });
+
+  it("leaves the box's steering wait and its other actions to the composer", () => {
+    // Only `Enter: retry` is a question this plugin answers: a message held
+    // behind a running turn, a confirmation and a takeover each have their own
+    // action, and answering them here would be guessing.
+    expect(classifyPane(RETRY_PANE.replace("Enter: retry", "Enter: change model"))).toBe("idle");
+    expect(classifyPane(RETRY_PANE.replace("Enter: retry", "Enter: confirm and send"))).toBe("idle");
+    expect(classifyPane(RETRY_PANE.replace("Enter: retry", "Enter: take over"))).toBe("idle");
+  });
+
+  it("ignores a failed-hour box the session printed above its composer", () => {
+    const printed = [
+      RETRY_PANE,
+      "╭──────────────────────────────────────────╮",
+      "│  ▍Add to the current task                │",
+      "╰──────────────────────────────────────────╯",
+    ].join("\n");
+    expect(classifyPane(printed)).toBe("idle");
   });
 
   it("reads an error dialog as error, not as a question", () => {

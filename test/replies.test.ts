@@ -319,3 +319,57 @@ describe("delivery steps", () => {
     expect(deliverySteps(reply() as unknown as Reply, snapshot(), other)).toBeNull();
   });
 });
+
+describe("failed-admission delivery", () => {
+  const MESSAGE = "Too many Freebuff sessions on this network. Try again after another session finishes.";
+  const RETRY = { message: MESSAGE, id: "freebuff-retry-0123456789abcdef" };
+  const QUESTION = `${RETRY.id}-q1`;
+
+  function retrySnapshot(): AgentIntegrationSnapshot {
+    return buildSnapshot({
+      instanceId: "sess-1",
+      providerVersion: "0.2.36",
+      providerSessionId: "chat-1",
+      status: "waiting",
+      writerPid: 4242,
+      prompt: {
+        kind: "question",
+        id: RETRY.id,
+        title: MESSAGE,
+        questions: [{ id: QUESTION, question: MESSAGE, options: [{ label: "Retry" }] }],
+      },
+    });
+  }
+
+  function retryAnswer(overrides: Record<string, unknown> = {}): Reply {
+    return {
+      schema_version: 1,
+      instance_id: "sess-1",
+      provider_session_id: "chat-1",
+      writer_pid: 4242,
+      revision: 0,
+      prompt_id: RETRY.id,
+      response_id: RESPONSE_ID,
+      response: { kind: "question", answers: [{ id: QUESTION, selected_options: ["Retry"], ...overrides }] },
+    };
+  }
+
+  it("answers Retry with the one key the box takes", () => {
+    // The box's own keyboard handler takes a plain Enter; there is no list to
+    // navigate, so the question dialog's reset prefix would only type elsewhere.
+    expect(deliverySteps(retryAnswer(), retrySnapshot(), RETRY)).toEqual([{ keys: ["Enter"] }]);
+  });
+
+  it("refuses anything the box does not offer", () => {
+    expect(deliverySteps(retryAnswer({ selected_options: ["Dismiss"] }), retrySnapshot(), RETRY)).toBeNull();
+    expect(deliverySteps(retryAnswer({ selected_options: [] }), retrySnapshot(), RETRY)).toBeNull();
+    expect(
+      deliverySteps(retryAnswer({ selected_options: ["Retry"], custom_input: "now" }), retrySnapshot(), RETRY),
+    ).toBeNull();
+  });
+
+  it("refuses an answer to a box that has since changed", () => {
+    const other = { ...RETRY, id: "freebuff-retry-ffffffffffffffff" };
+    expect(deliverySteps(retryAnswer(), retrySnapshot(), other)).toBeNull();
+  });
+});

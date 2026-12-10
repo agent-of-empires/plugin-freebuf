@@ -19,7 +19,7 @@ import * as os from "node:os";
 import * as readline from "node:readline";
 import { fileURLToPath } from "node:url";
 import { clearUrgent, hookBase, instanceHookDir, writeUrgent } from "./attention.js";
-import { dialogPrompt, parsePaneDialog, type PaneDialog } from "./dialog.js";
+import { blockerPrompt, parsePaneBlocker, type PaneBlocker } from "./dialog.js";
 import { allProjectActivities, configDir, latestChat, providerVersion } from "./freebuff.js";
 import { buildSnapshot, writeReport, type AgentIntegrationSnapshot, type IntegrationPrompt } from "./integration.js";
 import { capturePane, classifyPane } from "./pane.js";
@@ -228,14 +228,14 @@ async function answerReply(
   dir: string,
   sessionId: string,
   snapshot: AgentIntegrationSnapshot,
-  dialog: PaneDialog,
+  blocker: PaneBlocker,
   capture: (sessionId: string) => Promise<string | null>,
   send: KeySender,
   euid: number,
 ): Promise<void> {
   const reply = readReply(dir, snapshot, euid);
   if (reply === null) return;
-  const steps = deliverySteps(reply, snapshot, dialog);
+  const steps = deliverySteps(reply, snapshot, blocker);
   if (steps === null) {
     noteOncePerReply(
       sessionId,
@@ -250,7 +250,7 @@ async function answerReply(
   // with. A dialog that has moved on gets nothing.
   const stillOpen = async (): Promise<boolean> => {
     const pane = await capture(sessionId);
-    return pane !== null && parsePaneDialog(pane)?.id === dialog.id;
+    return pane !== null && parsePaneBlocker(pane)?.id === blocker.id;
   };
   let outcome: DeliveryOutcome;
   try {
@@ -345,8 +345,8 @@ export async function heartbeat(options: HeartbeatOptions = {}): Promise<void> {
         // A blocking dialog becomes the row's quick-response prompt; the same
         // question keeps its id, so the host's answers stay valid until the
         // screen moves on.
-        const dialog = state === "waiting" ? parsePaneDialog(pane) : null;
-        const prompt = dialog === null ? null : dialogPrompt(dialog);
+        const blocker = state === "waiting" ? parsePaneBlocker(pane) : null;
+        const prompt = blocker === null ? null : blockerPrompt(blocker);
         const snapshot = buildSnapshot({
           instanceId: id,
           providerVersion: version ?? "",
@@ -369,7 +369,7 @@ export async function heartbeat(options: HeartbeatOptions = {}): Promise<void> {
           note(`flag write failed for ${id}: ${err instanceof Error ? err.message : String(err)}`);
           return;
         }
-        if (prompt !== null && dialog !== null) await answerReply(dir, id, snapshot, dialog, capture, send, euid);
+        if (prompt !== null && blocker !== null) await answerReply(dir, id, snapshot, blocker, capture, send, euid);
       }),
     );
   }

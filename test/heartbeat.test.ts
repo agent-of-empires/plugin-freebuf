@@ -65,6 +65,13 @@ describe("attention heartbeat", () => {
     "╰─────────────────────────────────────────────────────────────────────────────────────────╯",
   ].join("\n");
   const ERROR = "╭──── Error ────╮\n│        Close ✕ │\n╰───────────────╯";
+  const RETRY_BOX = [
+    "╭──────────────────────────────────────────────────────────────╮",
+    "│ Too many Freebuff sessions on this network. Try again after   │",
+    "│ another session finishes.                                     │",
+    "│ Enter: retry  Esc: back to draft                              │",
+    "╰──────────────────────────────────────────────────────────────╯",
+  ].join("\n");
   const RUNNING = " working...      1m 33s   ■ Esc\n ❯ ▍Add to the current task";
   const IDLE = " ❯ ▍Add to the current task (/ for commands)\n ← for history · ? for help";
 
@@ -294,6 +301,58 @@ describe("attention heartbeat", () => {
       { id: "sess-answer", steps: [{ keys: ["Up", "Down", "Left", "Down", "Down", "Enter", "Enter"] }] },
     ]);
     expect(existsSync(replyFile)).toBe(false); // consumed, so it cannot be replayed
+  });
+
+  it("publishes the failed-hour box as a Retry question and answers it with Enter", async () => {
+    const hookBase = tempDir("aoe-hooks-");
+    const dir = path.join(hookBase, "sess-retry");
+    const sent: string[] = [];
+    const delivered: Array<{ id: string; steps: readonly KeyStep[] }> = [];
+    const runTick = async (): Promise<void> => {
+      setOutbound((line) => sent.push(line));
+      const tick = heartbeat({
+        hookBase,
+        now: 1_700_000_000_000,
+        capture: async () => RETRY_BOX,
+        send: async (id, steps) => {
+          delivered.push({ id, steps });
+          return "sent";
+        },
+      });
+      const request = JSON.parse(sent[sent.length - 1]) as { id: number };
+      processLine(
+        JSON.stringify({ jsonrpc: "2.0", id: request.id, result: { sessions: [{ id: "sess-retry", tool: "freebuff" }] } }),
+      );
+      await tick;
+    };
+    await runTick();
+
+    const published = report(hookBase, "sess-retry") as Record<string, unknown>;
+    expect(published).toMatchObject({ status: "waiting", reply_keys: ["F12"] });
+    const prompt = published.prompt as { id: string; title: string; questions: Array<{ id: string; options: unknown }> };
+    expect(prompt.title).toBe("Too many Freebuff sessions on this network. Try again after another session finishes.");
+    expect(prompt.questions[0]?.options).toEqual([{ label: "Retry" }]);
+
+    const replyFile = path.join(dir, REPLY_FILENAME);
+    writeFileSync(
+      replyFile,
+      JSON.stringify({
+        schema_version: 1,
+        instance_id: "sess-retry",
+        provider_session_id: published.provider_session_id,
+        writer_pid: published.writer_pid,
+        revision: published.revision,
+        prompt_id: prompt.id,
+        response_id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+        response: { kind: "question", answers: [{ id: prompt.questions[0]?.id, selected_options: ["Retry"] }] },
+      }),
+      { mode: 0o600 },
+    );
+    chmodSync(replyFile, 0o600);
+    await runTick();
+
+    expect(delivered).toEqual([{ id: "sess-retry", steps: [{ keys: ["Enter"] }] }]);
+    expect(existsSync(replyFile)).toBe(false);
   });
 
   it("answers a multi-select question by toggling each choice, then Submit", async () => {

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dialogPrompt, parsePaneDialog } from "../src/dialog";
+import {
+  RETRY_OPTION,
+  blockerPrompt,
+  dialogPrompt,
+  parsePaneBlocker,
+  parsePaneDialog,
+  parsePaneRetry,
+  retryPrompt,
+} from "../src/dialog";
 
 /** Real chrome from a Freebuff pane, captured with `aoe session capture`. */
 const SINGLE_OPTION = [
@@ -61,6 +69,64 @@ const TWO_QUESTIONS_SECOND_EXPANDED = [
   "│   ○ Light                                                                               │",
   "╰─────────────────────────────────────────────────────────────────────────────────────────╯",
 ].join("\n");
+
+/** Freebuff's failed-hour box, drawn in place of the composer. */
+const RETRY_BOX = [
+  "╭──────────────────────────────────────────────────────────────╮",
+  "│ Too many Freebuff sessions on this network. Try again after   │",
+  "│ another session finishes.                                     │",
+  "│ Enter: retry  Esc: back to draft                              │",
+  "╰──────────────────────────────────────────────────────────────╯",
+].join("\n");
+
+describe("failed-admission box parsing", () => {
+  it("reads the refusal and joins its wrapped rows into one message", () => {
+    expect(parsePaneRetry(RETRY_BOX)).toMatchObject({
+      message: "Too many Freebuff sessions on this network. Try again after another session finishes.",
+    });
+    expect(parsePaneRetry(RETRY_BOX)?.id).toMatch(/^freebuff-retry-[0-9a-f]{16}$/);
+  });
+
+  it("keeps the id while the message is the same and changes it with the message", () => {
+    expect(parsePaneRetry(RETRY_BOX)?.id).toBe(parsePaneRetry(`\u001b[2m${RETRY_BOX}\u001b[0m`)?.id);
+    expect(parsePaneRetry(RETRY_BOX)?.id).not.toBe(
+      parsePaneRetry(RETRY_BOX.replace("another session finishes", "the other session ends"))?.id,
+    );
+  });
+
+  it("ignores the box's other states: a steering wait and a confirmation", () => {
+    const steering = RETRY_BOX.replace("Enter: retry", "Enter: change model");
+    expect(parsePaneRetry(steering)).toBeNull();
+    expect(parsePaneRetry(RETRY_BOX.replace("Enter: retry", "Enter: confirm and send"))).toBeNull();
+    expect(parsePaneRetry(RETRY_BOX.replace("Enter: retry", "Enter: take over"))).toBeNull();
+  });
+
+  it("ignores a box printed above a composer, and a box the capture cuts off", () => {
+    const composer = ["╭──────────────────╮", "│  ▍Add to the current task  │", "╰──────────────────╯"].join("\n");
+    expect(parsePaneRetry(`${RETRY_BOX}\n${composer}`)).toBeNull();
+    // Only the bottom border and the actions row survive here: no top border.
+    expect(parsePaneRetry(RETRY_BOX.split("\n").slice(-2).join("\n"))).toBeNull();
+  });
+
+  it("builds a one-option Retry question for the host", () => {
+    const box = parsePaneRetry(RETRY_BOX)!;
+    expect(retryPrompt(box)).toEqual({
+      kind: "question",
+      id: box.id,
+      title: box.message,
+      questions: [
+        { id: `${box.id}-q1`, question: box.message, options: [{ label: RETRY_OPTION }] },
+      ],
+    });
+    expect(RETRY_OPTION).toBe("Retry");
+  });
+
+  it("picks the blocker at the bottom of the pane, whichever shape it has", () => {
+    expect(parsePaneBlocker(RETRY_BOX)).toMatchObject({ message: parsePaneRetry(RETRY_BOX)?.message });
+    expect(parsePaneBlocker(SINGLE_OPTION)).toMatchObject({ question: "How far should the row shrink?" });
+    expect(blockerPrompt(parsePaneRetry(RETRY_BOX)!)).toEqual(retryPrompt(parsePaneRetry(RETRY_BOX)!));
+  });
+});
 
 describe("pane dialog parsing", () => {
   it("reads the question and its options off the modal", () => {

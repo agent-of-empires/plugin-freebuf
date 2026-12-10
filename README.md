@@ -15,6 +15,7 @@ classifies its built-in agents:
 | Pane | Class | Flag |
 |---|---|---|
 | question dialog: caption `Some questions for you`, `Do you want to proceed`, `concurrent session limit` | waiting | raised |
+| failed-hour box: `Enter: retry  Esc: back to draft` | waiting | raised |
 | inline prompt at the composer: `(y/n)`, `Do you want to…`, the session limit | waiting | raised |
 | error dialog: caption says error/failed | error | raised |
 | `working...` or `thinking...` with `■ Esc` above the composer | running | lowered |
@@ -125,6 +126,17 @@ option, and the answer reaches the TUI.
 | 3 | host | shows the question, validates the answer against the prompt, writes `integration-agent-of-empires.aoe-freebuf.reply.json` into the hook directory, then sends the wake key into the pane |
 | 4 | worker | on its next tick, validates that reply against the report it published, replays the answer as the dialog's own keypresses through `tmux send-keys`, and removes the reply file |
 
+Freebuff's failed-hour box is answered the same way: when the hourly session
+could not be bought or started, the box drawn in place of the composer
+explains the refusal and offers `Enter: retry`. The worker publishes it as a
+question whose one option is `Retry`, and the answer is that box's own key, a
+plain `Enter` — it has no list to navigate. The box's other states are left to
+the Freebuff window: a message held behind a running turn
+(`Enter: change model`), a confirmation (`Enter: confirm and send`), a takeover
+(`Enter: take over`), and the box's Escape, which puts the held message back in
+the draft. Only the box's last body row decides, and only while the box is the
+bottom-most thing on screen, so a box the session prints is not read as one.
+
 Every question shape is delivered, because the dialog's own key semantics are
 replayed rather than guessed:
 
@@ -135,6 +147,7 @@ replayed rather than guessed:
 | multi choice | `Down`/`Enter` on every option whose checked state differs from the answer (Enter toggles and stays put), then `Tab` (Submit) on the form's last question |
 | typed answer | `Down` to the trailing `Custom` row, `Enter` to open its text field, the text itself, `Enter` to end it, then submit |
 | last question in the form | one more `Enter` submits (a single choice already leaves Submit focused; a multi choice needs the `Tab` first) |
+| failed-hour box | `Enter`, which retries the hourly session |
 
 Only one question is expanded at a time, so a multi-question form is answered
 one prompt at a time: each tick publishes the question currently on screen, and

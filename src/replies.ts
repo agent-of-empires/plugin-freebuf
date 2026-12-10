@@ -26,11 +26,13 @@
 //   - typed answer: the dialog's trailing `Custom` row opens a text field, the
 //     answer is typed into it, Enter ends it, and the form is submitted the
 //     same way as above.
+// The failed-hour box is not a question form: it offers one key, Enter, to
+// retry the hourly session, so its answer is that single press.
 
 import { closeSync, constants, fstatSync, openSync, readFileSync, unlinkSync } from "node:fs";
 import * as os from "node:os";
 import path from "node:path";
-import type { PaneDialog } from "./dialog.js";
+import { RETRY_OPTION, type PaneBlocker, type PaneRetry } from "./dialog.js";
 import { PLUGIN_ID, type AgentIntegrationSnapshot, type IntegrationPromptQuestion } from "./integration.js";
 
 /** The file the host writes the user's answer into. */
@@ -176,6 +178,25 @@ export function consumeReply(dir: string): void {
   }
 }
 
+/** True when the blocker is the failed-admission box rather than a question. */
+function isRetry(blocker: PaneBlocker): blocker is PaneRetry {
+  return "message" in blocker;
+}
+
+/**
+ * The one key the failed-admission box answers to: a plain Enter retries the
+ * hourly session, which the box's own keyboard handler takes while it is up.
+ * Its other key, Escape, is not offered here, so an answer that names any other
+ * option or carries typed text has nothing to deliver.
+ */
+function retrySteps(reply: Reply): KeyStep[] | null {
+  const answer = reply.response.answers[0];
+  if (answer === undefined) return null;
+  if ((answer.custom_input?.trim() ?? "") !== "") return null;
+  if (answer.selected_options.length !== 1 || answer.selected_options[0] !== RETRY_OPTION) return null;
+  return [{ keys: ["Enter"] }];
+}
+
 /**
  * The steps that deliver this answer in the open dialog, or null when the
  * answer needs something the visible question does not offer (an option it does
@@ -199,11 +220,13 @@ export function consumeReply(dir: string): void {
 export function deliverySteps(
   reply: Reply,
   snapshot: AgentIntegrationSnapshot,
-  dialog: PaneDialog,
+  blocker: PaneBlocker,
 ): KeyStep[] | null {
   const prompt = snapshot.prompt;
   if (prompt === null || prompt.kind !== "question") return null;
-  if (prompt.id !== dialog.id) return null; // a dialog other than the one answered
+  if (prompt.id !== blocker.id) return null; // a dialog other than the one answered
+  if (isRetry(blocker)) return retrySteps(reply);
+  const dialog = blocker;
   const question = prompt.questions[0];
   const answer = reply.response.answers[0];
   if (question === undefined || answer === undefined) return null;
