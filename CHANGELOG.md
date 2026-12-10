@@ -4,6 +4,13 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.4.0](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.3.1...v0.4.0) (2026-12-10)
+
+
+### Features
+
+* **retry:** answer Freebuff's failed-hour box from AoE ([#57](https://github.com/agent-of-empires/plugin-freebuf/issues/57)) ([17c196f](https://github.com/agent-of-empires/plugin-freebuf/commit/17c196fc8f127dd5d11fe3e518ec59ab86789824))
+
 ## [0.3.1](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.3.0...v0.3.1) (2026-12-08)
 
 
