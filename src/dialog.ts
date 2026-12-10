@@ -21,6 +21,13 @@
 //     answer.
 // The delivery sequence in src/replies.ts is built from exactly that.
 //
+// Besides that modal, Freebuff draws a second blocking panel in place of the
+// composer when the hourly session could not be bought or started: an
+// uncaptioned box with the refusal and its own actions row. Only the
+// `Enter: retry  Esc: back to draft` state is read here, as a one-option
+// question answered with Enter; the same box's steering wait, confirmation and
+// takeover are not this plugin's to answer.
+//
 // Everything here is a heuristic over captured text, the same trade-off the
 // pane classifier makes: a miss only leaves the prompt to the Freebuff window.
 
@@ -48,6 +55,22 @@ const CUSTOM_ROW = /^custom$/i;
 
 /** The modal's bottom border ends its body. */
 const BOX_BOTTOM = /^[ \t]*╰/;
+
+/**
+ * The failed-admission box Freebuff draws in place of the composer: the
+ * hourly session could not be bought or started, and its own keys are Enter to
+ * retry or Escape to put the held message back in the draft. This exact row is
+ * what separates it from the box's other states -- a steering wait
+ * (`Enter: change model`), a confirmation (`Enter: confirm and send`) and a
+ * takeover (`Enter: take over`) all share the shape but not the action.
+ */
+const RETRY_ACTION = /^Enter: retry[ \t]+Esc: back to draft$/;
+
+/** The admission box has no caption, so its top border is empty. */
+const PLAIN_BOX_TOP = /^╭─+╮$/;
+
+/** The box's bottom border; the box sits at the bottom of the pane. */
+const PLAIN_BOX_BOTTOM = /^╰─+╯$/;
 
 /** A leading "1. " is the question's position in the form, not its text. */
 const QUESTION_NUMBER = /^\d+\.\s+/;
@@ -142,6 +165,77 @@ export function parsePaneDialog(text: string): PaneDialog | null {
 
   const dialog: Omit<PaneDialog, "id"> = { question, options, custom, multi, isLast: !anotherQuestion };
   return { ...dialog, id: dialogId(dialog) };
+}
+
+/**
+ * Freebuff's failed-admission box, read off the pane: the message it explains
+ * the refusal with, and an identity stable while the message is.
+ */
+export interface PaneRetry {
+  message: string;
+  id: string;
+}
+
+/** The one action the failed-admission box offers. */
+export const RETRY_OPTION = "Retry";
+
+/** Either blocking surface this plugin can publish as a question. */
+export type PaneBlocker = PaneDialog | PaneRetry;
+
+function retryId(message: string): string {
+  return `freebuff-retry-${createHash("sha256").update(message).digest("hex").slice(0, 16)}`;
+}
+
+/**
+ * The failed-admission box at the bottom of the pane, or null when the pane
+ * shows no such box (a steering wait, a confirmation, a takeover, or a box the
+ * session merely printed above its composer).
+ */
+export function parsePaneRetry(text: string): PaneRetry | null {
+  const lines = stripAnsi(text).split(/\r?\n/);
+  let bottom = lines.length - 1;
+  while (bottom >= 0 && lines[bottom].trim() === "") bottom -= 1;
+  if (bottom < 1 || !PLAIN_BOX_BOTTOM.test(unframe(lines[bottom]))) return null;
+  // The actions row is the box's last body row; anything else above that
+  // border is some other box (or output), not the refusal.
+  if (!RETRY_ACTION.test(unframe(lines[bottom - 1]).trim())) return null;
+  let top = bottom - 2;
+  while (top >= 0 && !PLAIN_BOX_TOP.test(unframe(lines[top]))) top -= 1;
+  if (top < 0) return null; // cut off by the capture, so not answerable
+  // The message is word-wrapped, so its rows are one line again.
+  const message = lines
+    .slice(top + 1, bottom - 1)
+    .map((line) => unframe(line).trim())
+    .filter((line) => line !== "")
+    .join(" ");
+  if (message === "") return null;
+  return { message, id: retryId(message) };
+}
+
+/** The blocking surface at the bottom of the pane, if it can be answered. */
+export function parsePaneBlocker(text: string): PaneBlocker | null {
+  return parsePaneDialog(text) ?? parsePaneRetry(text);
+}
+
+/** The host-facing prompt for a parsed blocker. */
+export function blockerPrompt(blocker: PaneBlocker): IntegrationPrompt {
+  return "message" in blocker ? retryPrompt(blocker) : dialogPrompt(blocker);
+}
+
+/** The host-facing prompt for the failed-admission box. */
+export function retryPrompt(retry: PaneRetry): IntegrationPrompt {
+  return {
+    kind: "question",
+    id: retry.id,
+    title: retry.message,
+    questions: [
+      {
+        id: `${retry.id}-q1`,
+        question: retry.message,
+        options: [{ label: RETRY_OPTION }],
+      },
+    ],
+  };
 }
 
 /** The host-facing prompt for a parsed dialog. */

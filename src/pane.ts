@@ -71,6 +71,17 @@ const DIALOG_TOP = /^[ \t]*╭─+[ \t]+(.*?)[ \t]+─+╮[ \t]*$/;
 /** A row inside a boxed dialog carrying the modal's close affordance. */
 const DIALOG_CLOSE_ROW = /^[ \t]*│.*Close ✕.*│[ \t]*$/;
 
+/**
+ * The failed-admission box's actions row, `Enter: retry  Esc: back to draft`.
+ * Only this state of that box blocks on the user: the same box also carries a
+ * steering wait (`Enter: change model`), a confirmation and a takeover, none of
+ * which this plugin answers.
+ */
+const RETRY_ACTION_ROW = /^[ \t]*│[ \t]*Enter: retry[ \t]+Esc: back to draft[ \t]*│[ \t]*$/;
+
+/** That box has no caption, so its bottom border is plain. */
+const PLAIN_BOX_BOTTOM = /^[ \t]*╰─+╯[ \t]*$/;
+
 /** Captions of the dialogs that block on the user. */
 const WAITING_DIALOG = /Some questions for you|Do you want to (?:proceed|allow|continue)|concurrent[- ]session limit/i;
 
@@ -205,6 +216,19 @@ function bottomDialog(lines: readonly string[]): string | null {
 }
 
 /**
+ * True when the failed-admission box is the bottom-most thing on screen: its
+ * actions row sits directly above the box's closing border, with nothing -- a
+ * composer included -- under it. A box the session printed or quoted has its
+ * composer or footer below, so it never counts.
+ */
+function retryBoxAtBottom(lines: readonly string[]): boolean {
+  let bottom = lines.length - 1;
+  while (bottom >= 0 && lines[bottom].trim() === "") bottom -= 1;
+  if (bottom < 1 || !PLAIN_BOX_BOTTOM.test(lines[bottom])) return false;
+  return RETRY_ACTION_ROW.test(lines[bottom - 1]);
+}
+
+/**
  * What the dialog at the bottom of the pane is blocking on, or null when there
  * is no dialog there or its caption says neither.
  */
@@ -251,6 +275,7 @@ export function classifyPane(text: string): PaneState {
   const lines = stripAnsi(text).split(/\r?\n/);
   const blocked = blockedOn(lines);
   if (blocked !== null) return blocked;
+  if (retryBoxAtBottom(lines)) return "waiting";
   if (promptAtComposer(lines)) return "waiting";
   if (statusAbovePrompt(lines)) return "running";
   return "idle";
