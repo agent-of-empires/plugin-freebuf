@@ -48,6 +48,48 @@ const RETRY_PANE = [
   "╰──────────────────────────────────────────────────────────────╯",
 ].join("\n");
 
+/**
+ * Freebuff's concurrent-session box, captured at the bottom of the pane with
+ * no composer under it. Its border is square, unlike the question modal.
+ */
+const CONCURRENT_LIMIT_TAKEOVER_PANE = [
+  "┌──────────────────────────────────────────────────────────────┐",
+  "│ Your concurrent-session limit across CLI and Desktop is      │",
+  "│ reached. Take over to stop another session and use its slot  │",
+  "│ here.                                                        │",
+  "│ Enter: take over  Esc: back to draft                         │",
+  "└──────────────────────────────────────────────────────────────┘",
+].join("\n");
+
+/** Freebuff's out-of-credits card, captured at the bottom of the pane. */
+const OUT_OF_CREDITS_PANE = [
+  "╭──────────────────────────────────╮",
+  "│ Out of credits                   │",
+  "│ Press Enter to buy more credits  │",
+  "╰──────────────────────────────────╯",
+].join("\n");
+
+/** A subscription limit card: the refusal and when the window resets. */
+function subscriptionPane(limit: string, reset: string): string {
+  return [
+    "╭──────────────────────────────────╮",
+    `│ ${limit.padEnd(32)} │`,
+    `│ ${reset.padEnd(32)} │`,
+    "╰──────────────────────────────────╯",
+  ].join("\n");
+}
+
+const FIVE_HOUR_LIMIT_PANE = subscriptionPane("5 hour limit reached", "Resets in 3h 12m");
+const WEEKLY_LIMIT_PANE = subscriptionPane("Weekly limit reached", "Resets in 2d 4h");
+const SUBSCRIPTION_LIMIT_PANE = subscriptionPane("Subscription limit reached", "Resets on January 1");
+
+/** The input box a printed panel would leave below it. */
+const COMPOSER = [
+  "╭──────────────────────────────────────────╮",
+  "│  ▍Add to the current task                │",
+  "╰──────────────────────────────────────────╯",
+].join("\n");
+
 /** Freebuff's failure surface, drawn in place of the composer like the question panel. */
 const ERROR_PANE = [
   "     Row badge becomes one status icon/glyph tinted by workflow state, and the",
@@ -280,6 +322,48 @@ describe("pane classification", () => {
       "╰──────────────────────────────────────────╯",
     ].join("\n");
     expect(classifyPane(prose)).toBe("idle");
+  });
+
+  it("reads the bottom-most concurrent-session takeover box as waiting", () => {
+    // The box replaces the composer, so the in-flight slot must stay held even
+    // though this plugin must not answer its Take over action.
+    expect(classifyPane(CONCURRENT_LIMIT_TAKEOVER_PANE)).toBe("waiting");
+  });
+
+  it("reads the bottom-most out-of-credits card as waiting", () => {
+    expect(classifyPane(OUT_OF_CREDITS_PANE)).toBe("waiting");
+  });
+
+  it("reads each bottom-most subscription limit card as waiting", () => {
+    expect(classifyPane(FIVE_HOUR_LIMIT_PANE)).toBe("waiting");
+    expect(classifyPane(WEEKLY_LIMIT_PANE)).toBe("waiting");
+    expect(classifyPane(SUBSCRIPTION_LIMIT_PANE)).toBe("waiting");
+  });
+
+  it("ignores a limit or credits panel drawn above the composer", () => {
+    // A panel the session printed or quoted leaves the composer below it, so it
+    // is scrollback rather than something the session is blocked on.
+    for (const panel of [
+      CONCURRENT_LIMIT_TAKEOVER_PANE,
+      OUT_OF_CREDITS_PANE,
+      FIVE_HOUR_LIMIT_PANE,
+      WEEKLY_LIMIT_PANE,
+      SUBSCRIPTION_LIMIT_PANE,
+    ]) {
+      expect(classifyPane(`${panel}\n${COMPOSER}`)).toBe("idle");
+    }
+  });
+
+  it("ignores limit and credits text quoted in scrollback", () => {
+    // Words alone are not a panel: the bottom-most box is what the classifier
+    // reads, so a recap that quotes the card does not block the session.
+    const quoted = [
+      "  The session said: Your concurrent-session limit across CLI and Desktop is reached.",
+      '  It also showed "Out of credits" and "Press Enter to buy more credits".',
+      '  The weekly card read "Weekly limit reached" and "Resets in 2d 4h".',
+      ...COMPOSER.split("\n"),
+    ].join("\n");
+    expect(classifyPane(quoted)).toBe("idle");
   });
 
   it("reads the failed-hour box as a question, not as idle", () => {

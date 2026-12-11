@@ -79,6 +79,24 @@ const RETRY_BOX = [
   "╰──────────────────────────────────────────────────────────────╯",
 ].join("\n");
 
+/** Bottom-most panels that block the session but are not this plugin's to answer. */
+const UNANSWERABLE_PANELS = [
+  [
+    "┌──────────────────────────────────────────────────────────────┐",
+    "│ Your concurrent-session limit across CLI and Desktop is      │",
+    "│ reached. Take over to stop another session and use its slot  │",
+    "│ here.                                                        │",
+    "│ Enter: take over  Esc: back to draft                         │",
+    "└──────────────────────────────────────────────────────────────┘",
+  ].join("\n"),
+  [
+    "╭──────────────────────────────────╮",
+    "│ Out of credits                   │",
+    "│ Press Enter to buy more credits  │",
+    "╰──────────────────────────────────╯",
+  ].join("\n"),
+];
+
 describe("failed-admission box parsing", () => {
   it("reads the refusal and joins its wrapped rows into one message", () => {
     expect(parsePaneRetry(RETRY_BOX)).toMatchObject({
@@ -92,6 +110,14 @@ describe("failed-admission box parsing", () => {
     expect(parsePaneRetry(RETRY_BOX)?.id).not.toBe(
       parsePaneRetry(RETRY_BOX.replace("another session finishes", "the other session ends"))?.id,
     );
+  });
+
+  it("never offers Take over or buy-credits as a prompt", () => {
+    // These panels are classified as waiting by the pane reader, but answering
+    // them is the user's decision in the Freebuff window.
+    for (const panel of UNANSWERABLE_PANELS) {
+      expect(parsePaneBlocker(panel)).toBeNull();
+    }
   });
 
   it("ignores the box's other states: a steering wait and a confirmation", () => {
