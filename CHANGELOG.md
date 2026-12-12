@@ -15,6 +15,13 @@ The format follows [Conventional Commits](https://www.conventionalcommits.org/).
   below it, so quoted scrollback does not match. `Take over` and buy-credits
   actions are not answered.
 
+## [0.4.1](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.0...v0.4.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **pane:** classify bottom-most limit and credits panels as waiting ([#60](https://github.com/agent-of-empires/plugin-freebuf/issues/60)) ([f808ef0](https://github.com/agent-of-empires/plugin-freebuf/commit/f808ef0438979f4b2d3d7dfbe2c59a2ada9924aa))
+
 ## [0.4.0](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.3.1...v0.4.0) (2026-12-10)
 
 
