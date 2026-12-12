@@ -16,6 +16,7 @@ classifies its built-in agents:
 |---|---|---|
 | question dialog: caption `Some questions for you`, `Do you want to proceed`, `concurrent session limit` | waiting | raised |
 | failed-hour box: `Enter: retry  Esc: back to draft` | waiting | raised |
+| bottom-most limit or credits panel (see below) | waiting | raised |
 | inline prompt at the composer: `(y/n)`, `Do you want to…`, the session limit | waiting | raised |
 | error dialog: caption says error/failed | error | raised |
 | `working...` or `thinking...` with `■ Esc` above the composer | running | lowered |
@@ -40,6 +41,23 @@ directory, refreshed each tick while the dialog is up and decaying two minutes
 after the last write. That is what the TUI's jump-to-next-attention and the web
 sidebar's Attention sort read: urgent rows float above non-urgent peers within
 their status tier.
+
+Freebuff can also replace the composer with a bottom-most panel that holds no
+composer under it. The worker reads three such cards as `waiting`:
+
+- the square concurrent-session box with `Your concurrent-session limit across
+  CLI and Desktop is reached. Take over to stop another session and use its slot
+  here.` and `Enter: take over  Esc: back to draft`;
+- the out-of-credits card with `Out of credits` and `Press Enter to buy more
+  credits`;
+- a subscription card with `5 hour limit reached`, `Weekly limit reached`, or
+  `Subscription limit reached`, together with its reset copy.
+
+The panel must be a complete box with no composer below it. A session that
+prints, quotes, or describes the same words leaves its composer below, so that
+text stays scrollback and does not hold the slot. These panels are read for
+status only: the worker never answers `Take over` or buys credits, so those
+actions stay in the Freebuff window.
 
 Nothing decorative is written: no row column, no tooltip, no reason string. The
 host's own status field is out of reach pre-19 — released hosts read a plugin's
@@ -156,7 +174,8 @@ the form submits itself once the last one is answered.
 What it will not do: approve anything automatically, or send anything the
 dialog does not offer: a miss, a stale reply, a reply naming an option that is
 not on screen, or a failed `tmux send-keys` just leaves the prompt to the
-Freebuff window, exactly as before. A reply that arrives after the dialog
+Freebuff window, exactly as before. The bottom-most takeover and buy-credits
+panels are not published as questions at all: they only hold the in-flight slot. A reply that arrives after the dialog
 changed, or from another uid/mode/pid, is dropped rather than delivered, and the
 dialog is read a second time immediately before the first key, since resolving
 the pane is slower than the window in which the question can be answered by

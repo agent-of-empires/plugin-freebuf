@@ -82,6 +82,34 @@ const RETRY_ACTION_ROW = /^[ \t]*│[ \t]*Enter: retry[ \t]+Esc: back to draft[ 
 /** That box has no caption, so its bottom border is plain. */
 const PLAIN_BOX_BOTTOM = /^[ \t]*╰─+╯[ \t]*$/;
 
+/**
+ * A panel drawn over the composer: Freebuff uses both rounded and square
+ * borders. The panel's body sits between its top and bottom border, and nothing
+ * below the panel may be a composer.
+ */
+const CARD_TOP = /^[ \t]*[╭┌]─+[^╮┐]*[╮┐][ \t]*$/;
+const CARD_BOTTOM = /^[ \t]*[╰└]─+[╯┘][ \t]*$/;
+
+/** Rows a bottom panel may span; Freebuff's cards are much shorter. */
+const MAX_PANEL_ROWS = 30;
+
+/**
+ * The concurrent-session box's message and its one action. Both are required:
+ * the body alone can be quoted, and the action alone says nothing about which
+ * panel drew it.
+ */
+const CONCURRENT_LIMIT_MESSAGE =
+  /Your concurrent-session limit across CLI and Desktop is reached\.\s*Take over to stop another session and use its slot here\./i;
+const CONCURRENT_LIMIT_ACTION = /^Enter: take over[ \t]+Esc: back to draft$/;
+
+/** The out-of-credits card and its one action. */
+const OUT_OF_CREDITS_TITLE = /^Out of credits$/i;
+const OUT_OF_CREDITS_ACTION = /^Press Enter to buy more credits$/i;
+
+/** A subscription limit card: the refusal plus when the window resets. */
+const SUBSCRIPTION_LIMIT = /\b(?:(?:5[ -]?hour)|weekly|subscription) limit reached\b/i;
+const RESET_COPY = /\b(?:resets?|renews?|renewal)\b/i;
+
 /** Captions of the dialogs that block on the user. */
 const WAITING_DIALOG = /Some questions for you|Do you want to (?:proceed|allow|continue)|concurrent[- ]session limit/i;
 
@@ -228,6 +256,69 @@ function retryBoxAtBottom(lines: readonly string[]): boolean {
   return RETRY_ACTION_ROW.test(lines[bottom - 1]);
 }
 
+/** Strip a panel's frame column and padding, leaving its body text. */
+function unframePanel(line: string): string {
+  return line
+    .replace(/^[ \t]*[│┃]/, "")
+    .replace(/[│┃][ \t]*$/, "")
+    .replace(/[ \t]+$/, "");
+}
+
+/**
+ * The body rows of the panel closed by `bottom`, or null when no top border
+ * belongs to it. The scan stops at another bottom border, so one panel's rows
+ * are never read as another's.
+ */
+function panelBodyAbove(lines: readonly string[], bottom: number): string[] | null {
+  for (let top = bottom - 1; top >= 0 && top >= bottom - MAX_PANEL_ROWS; top -= 1) {
+    if (CARD_BOTTOM.test(lines[top])) return null;
+    if (!CARD_TOP.test(lines[top])) continue;
+    return lines
+      .slice(top + 1, bottom)
+      .map((line) => unframePanel(line).trim())
+      .filter((line) => line !== "");
+  }
+  return null;
+}
+
+/** True when the panel's body is one of the bottom-most limit cards. */
+function isLimitPanel(body: readonly string[]): boolean {
+  const text = body.join(" ");
+  if (CONCURRENT_LIMIT_MESSAGE.test(text) && body.some((row) => CONCURRENT_LIMIT_ACTION.test(row))) {
+    return true;
+  }
+  if (body.some((row) => OUT_OF_CREDITS_TITLE.test(row)) && body.some((row) => OUT_OF_CREDITS_ACTION.test(row))) {
+    return true;
+  }
+  return SUBSCRIPTION_LIMIT.test(text) && body.some((row) => RESET_COPY.test(row));
+}
+
+/**
+ * True when a limit or credits panel is the bottom-most blocking surface.
+ *
+ * Only the bottom-most framed panel is read: an older card above a different
+ * panel is transcript content, not what the session is blocked on. The panel
+ * must also have no composer under it, so a box the session printed or quoted
+ * above its prompt never counts. Reading inside a complete frame keeps text
+ * quoted without a border from matching either.
+ */
+function limitPanelAtBottom(lines: readonly string[]): boolean {
+  let bottom = -1;
+  for (let row = lines.length - 1; row >= 0; row -= 1) {
+    if (CARD_BOTTOM.test(lines[row])) {
+      bottom = row;
+      break;
+    }
+  }
+  if (bottom < 1) return false;
+  const body = panelBodyAbove(lines, bottom);
+  if (body === null) return false;
+  for (let below = bottom + 1; below < lines.length; below += 1) {
+    if (isComposerFrame(lines, below)) return false;
+  }
+  return isLimitPanel(body);
+}
+
 /**
  * What the dialog at the bottom of the pane is blocking on, or null when there
  * is no dialog there or its caption says neither.
@@ -276,6 +367,10 @@ export function classifyPane(text: string): PaneState {
   const blocked = blockedOn(lines);
   if (blocked !== null) return blocked;
   if (retryBoxAtBottom(lines)) return "waiting";
+  // These panels replace the composer and block the session on the user, but
+  // they are not questions this plugin answers: `Take over` and buying credits
+  // stay in the Freebuff window.
+  if (limitPanelAtBottom(lines)) return "waiting";
   if (promptAtComposer(lines)) return "waiting";
   if (statusAbovePrompt(lines)) return "running";
   return "idle";
