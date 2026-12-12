@@ -4,6 +4,14 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.4.2](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.1...v0.4.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **launch:** recognize the current Freebuff composer ([#63](https://github.com/agent-of-empires/plugin-freebuf/issues/63)) ([da6b905](https://github.com/agent-of-empires/plugin-freebuf/commit/da6b905b2a87d2c35e02f82aab95daa092986971))
+* **launch:** refuse to type while a limit card has the input ([#65](https://github.com/agent-of-empires/plugin-freebuf/issues/65)) ([d49bee5](https://github.com/agent-of-empires/plugin-freebuf/commit/d49bee545640ab7e97d964e2c0f4fcea4f60846c))
+
 ## [0.4.1](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.0...v0.4.1) (2026-12-12)
 
 
