@@ -296,26 +296,27 @@ function isLimitPanel(body: readonly string[]): boolean {
 /**
  * True when a limit or credits panel is the bottom-most blocking surface.
  *
- * The panel must have no composer under it. A session can print or quote the
- * same box in its transcript, and such a box has the composer below it, so it
- * never counts. The scan runs bottom-up and only reads inside a complete box,
- * so text quoted without a frame is not a match either.
+ * Only the bottom-most framed panel is read: an older card above a different
+ * panel is transcript content, not what the session is blocked on. The panel
+ * must also have no composer under it, so a box the session printed or quoted
+ * above its prompt never counts. Reading inside a complete frame keeps text
+ * quoted without a border from matching either.
  */
 function limitPanelAtBottom(lines: readonly string[]): boolean {
-  for (let bottom = lines.length - 1; bottom >= 0; bottom -= 1) {
-    if (!CARD_BOTTOM.test(lines[bottom])) continue;
-    let composerBelow = false;
-    for (let below = bottom + 1; below < lines.length; below += 1) {
-      if (isComposerFrame(lines, below)) {
-        composerBelow = true;
-        break;
-      }
+  let bottom = -1;
+  for (let row = lines.length - 1; row >= 0; row -= 1) {
+    if (CARD_BOTTOM.test(lines[row])) {
+      bottom = row;
+      break;
     }
-    if (composerBelow) continue;
-    const body = panelBodyAbove(lines, bottom);
-    if (body !== null && isLimitPanel(body)) return true;
   }
-  return false;
+  if (bottom < 1) return false;
+  const body = panelBodyAbove(lines, bottom);
+  if (body === null) return false;
+  for (let below = bottom + 1; below < lines.length; below += 1) {
+    if (isComposerFrame(lines, below)) return false;
+  }
+  return isLimitPanel(body);
 }
 
 /**

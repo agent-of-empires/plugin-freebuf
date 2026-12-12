@@ -99,6 +99,13 @@ const ERROR_PANE = [
   "╰───────────────────────────────────────────╯",
 ].join("\n");
 
+/** Ordinary output the session printed above a limit card in the transcript. */
+const SUMMARY_PANEL = [
+  "╭───────────── Summary ─────────────╮",
+  "│ 12 files changed                  │",
+  "╰───────────────────────────────────╯",
+].join("\n");
+
 describe("pane classification", () => {
   it("reads a blocking question modal as waiting", () => {
     expect(classifyPane(WAITING_PANE)).toBe("waiting");
@@ -351,6 +358,22 @@ describe("pane classification", () => {
       SUBSCRIPTION_LIMIT_PANE,
     ]) {
       expect(classifyPane(`${panel}\n${COMPOSER}`)).toBe("idle");
+    }
+  });
+
+  it("ignores a limit card above a different bottom-most panel", () => {
+    // Only the bottom-most panel is the live surface. A card the transcript
+    // still shows above another panel is history, and the panel under it is
+    // what decides the state.
+    for (const panel of [
+      CONCURRENT_LIMIT_TAKEOVER_PANE,
+      OUT_OF_CREDITS_PANE,
+      FIVE_HOUR_LIMIT_PANE,
+      WEEKLY_LIMIT_PANE,
+      SUBSCRIPTION_LIMIT_PANE,
+    ]) {
+      expect(classifyPane(`${panel}\n${ERROR_PANE}`)).toBe("error");
+      expect(classifyPane(`${panel}\n${SUMMARY_PANEL}`)).toBe("idle");
     }
   });
 
