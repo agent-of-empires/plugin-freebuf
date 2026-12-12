@@ -162,12 +162,15 @@ describe("aoe-plugin.toml", () => {
     expect(manifest.root.aoe_version).toBe(">=1.27.0, <2.0.0");
   });
 
-  it("declares the ready marker that lets the host type a first task", () => {
+  it("declares the ready markers that let the host type a first task", () => {
     // Without a marker the host refuses to type into the session at all, which
     // is what left a suggested session launched with its task dropped.
     const launch = manifest.sections["agent_integrations.launch"] ?? [];
     expect(launch).toHaveLength(1);
-    expect(launch[0].ready_markers).toEqual(["Add to the current task"]);
+    expect(launch[0].ready_markers).toEqual([
+      "Add to the current task",
+      "Enter a coding task or / for commands",
+    ]);
   });
 
   it("declares ready markers the host will accept", () => {
@@ -186,13 +189,15 @@ describe("aoe-plugin.toml", () => {
   });
 
   it("matches the composer the worker already classifies as the input box", () => {
-    // The marker has to be text Freebuff actually draws, or the host never
+    // The markers have to be text Freebuff actually draws, or the host never
     // types. These are the captured composer rows the pane classifier reads
-    // (test/pane.test.ts): the boxed composer since 0.2.36 and the unboxed one
-    // before it. Matching is case-insensitive substring, so one marker serves
-    // both, and it is the placeholder rather than the `▍`/`❯` glyph because
+    // (test/pane.test.ts): the current boxed composer, the boxed composer since
+    // 0.2.36, and the unboxed one before it. Matching is case-insensitive
+    // substring, so the legacy marker serves both old boxed and unboxed shapes,
+    // and markers are the placeholder rather than the `▍`/`❯` glyph because
     // the glyph also opens every prompt the transcript echoes.
     const composers = [
+      "│  ▍Enter a coding task or / for commands                                           │",
       "│  ▍Add to the current task (/ for commands)                                            │",
       " ❯ Add to the current task",
     ];
