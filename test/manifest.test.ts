@@ -122,13 +122,19 @@ describe("aoe-plugin.toml", () => {
       (launch) => (launch.ready_markers as Value[] | undefined) ?? [],
     );
 
+  /** The declared `launch.blocked_markers`, as the host reads them. */
+  const blocked = (): Value[] =>
+    (manifest.sections["agent_integrations.launch"] ?? []).flatMap(
+      (launch) => (launch.blocked_markers as Value[] | undefined) ?? [],
+    );
+
   it("declares the api_version that carries the agent-integration contract", () => {
     // 19 adds [[agent_integrations]] and the session.integration capability;
-    // 22 adds launch.send_keys_enter_delay_ms; 31 adds
-    // launch.ready_markers. The host parses this strictly, so a host that does
-    // not know 31 rejects the manifest rather than installing one whose send
-    // timing or markers it would silently drop.
-    expect(manifest.root.api_version).toBe(31);
+    // 22 adds launch.send_keys_enter_delay_ms; 31 adds launch.ready_markers;
+    // 36 adds launch.blocked_markers. The host parses this strictly, so a host
+    // that does not know 36 rejects the manifest rather than installing one
+    // whose send timing or markers it would silently drop.
+    expect(manifest.root.api_version).toBe(36);
   });
 
   it("declares the freebuff integration the worker publishes status and replies for", () => {
@@ -154,12 +160,13 @@ describe("aoe-plugin.toml", () => {
   });
 
   it("pins the host line that parses this schema", () => {
-    // The floor is the first release whose API_VERSION is 31, so it is the
-    // lowest host that parses this manifest. An earlier host would reject it
-    // outright, so the floor must not admit one. A nightly is matched as the
-    // stable release it builds on (1.26.1-nightly.YYYYMMDD reads as 1.26.0),
-    // which is why the floor has to be a stable release that ships 31.
-    expect(manifest.root.aoe_version).toBe(">=1.27.0, <2.0.0");
+    // The floor is the first release whose API_VERSION is at least 36, so it is
+    // the lowest host that parses this manifest: 1.27.0 parses 35 and 1.28.0
+    // parses 38. An earlier host would reject the manifest outright, so the
+    // floor must not admit one. A nightly is matched as the stable release it
+    // builds on (1.28.1-nightly.YYYYMMDD reads as 1.28.0), which is why the
+    // floor has to be a stable release that ships 36.
+    expect(manifest.root.aoe_version).toBe(">=1.28.0, <2.0.0");
   });
 
   it("declares the ready markers that let the host type a first task", () => {
@@ -171,6 +178,38 @@ describe("aoe-plugin.toml", () => {
       "Add to the current task",
       "Enter a coding task or / for commands",
     ]);
+  });
+
+  it("declares blocked markers that match every limit card the worker reads as waiting", () => {
+    // A limit or credits card is drawn with the composer still on screen, so a
+    // ready marker alone lets the host type the first task into the card. The
+    // host checks blocked markers first and refuses with `agent_blocked`.
+    const cards = [
+      "│ Your concurrent-session limit across CLI and Desktop is      │",
+      "│ Out of credits                   │",
+      "│ Press Enter to buy more credits  │",
+      "│ 5 hour limit reached   │",
+      "│ Weekly limit reached   │",
+      "│ Subscription limit reached   │",
+    ];
+    for (const card of cards) {
+      expect(
+        blocked().some((marker) => card.toLowerCase().includes(String(marker).toLowerCase())),
+      ).toBe(true);
+    }
+  });
+
+  it("declares blocked markers the host will accept", () => {
+    // Same cap and validation as the ready markers: at most 16, each non-empty,
+    // at most 128 characters, and no control or Unicode format character.
+    for (const marker of blocked()) {
+      expect(typeof marker).toBe("string");
+      expect(String(marker).trim()).not.toBe("");
+      expect([...String(marker)].length).toBeLessThanOrEqual(128);
+      // eslint-disable-next-line no-control-regex -- the host rejects these bytes
+      expect(String(marker)).not.toMatch(/[\u0000-\u001f\u007f-\u009f\p{Cf}]/u);
+    }
+    expect(blocked().length).toBeLessThanOrEqual(16);
   });
 
   it("declares ready markers the host will accept", () => {
