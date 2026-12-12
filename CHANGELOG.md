@@ -4,17 +4,6 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
-## Unreleased
-
-### Bug Fixes
-
-* **pane:** classify bottom-most limit and credits panels as waiting so AoE
-  holds their in-flight slot. This covers the square concurrent-session takeover
-  box, the out-of-credits card, and the 5-hour, weekly, and subscription limit
-  cards with their reset copy. The panel must be complete and have no composer
-  below it, so quoted scrollback does not match. `Take over` and buy-credits
-  actions are not answered.
-
 ## [0.4.1](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.0...v0.4.1) (2026-12-12)
 
 
