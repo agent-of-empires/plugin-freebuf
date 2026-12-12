@@ -15,21 +15,21 @@ version = "0.4.1"
 # `launch.send_keys_enter_delay_ms`, the per-agent pause between typing a
 # message and pressing Enter. 31 adds `launch.ready_markers`, the input-box
 # markers that let the host type a suggested session's first task into the
-# pane. The host parses strictly, so a host that does not know this schema
-# rejects the manifest instead of ignoring the block; a released host therefore
-# refuses this release rather than installing a manifest whose send timing or
-# markers it would silently drop.
-api_version = 31
+# pane. 36 adds `launch.blocked_markers`, the screens where that box is drawn
+# but a dialog is taking the input. The host parses strictly, so a host that
+# does not know this schema rejects the manifest instead of ignoring the block;
+# a released host therefore refuses this release rather than installing a
+# manifest whose send timing or markers it would silently drop.
+api_version = 36
 # Host-app compatibility range (a different axis from api_version). The host
 # refuses install/update outside this range. Requires api_version >= 4. The floor
-# is the first release whose API_VERSION is 31, so every host the range admits
-# parses the manifest above. No release carries 31 yet: 1.26.0 parses 25, and a
-# nightly reports the stable version it builds on (1.26.1-nightly.YYYYMMDD is
-# matched as 1.26.0), so a nightly cannot be the floor. 1.27.0 is the next stable
-# line, since release-plz bumps the minor for the features landed after v1.26.0
-# -- confirm it against the tag that actually ships 31 before merging, because a
-# floor above the running host skips loading this plugin.
-aoe_version = ">=1.27.0, <2.0.0"
+# is the first release whose API_VERSION is at least 36, so every host the range
+# admits parses the manifest above: 1.27.0 parses 35 and 1.28.0 parses 38. A
+# nightly reports the stable version it builds on (1.28.1-nightly.YYYYMMDD is
+# matched as 1.28.0), so a nightly can carry the floor only after that stable
+# line ships. A floor above the running host skips loading this plugin, so a
+# host on 1.27.x gets no update past this release.
+aoe_version = ">=1.28.0, <2.0.0"
 description = "An Agent of Empires plugin for the FreeBuff coding agent."
 
 # Capability grants are prompted at install and pinned to the manifest hash.
@@ -89,15 +89,21 @@ replies = true
 # draft is not an input box the host can be sure of, and nothing types over the
 # user's unsent text.
 #
-# Known limit of the contract: markers are OR'd, so there is no way to say "the
-# box is up unless it is blocked". Freebuff's concurrent-session limit modal is
-# drawn with the composer still on screen, so a session started while the
-# account is over its limit can have the task typed into that modal. The worker
-# still reports that session as `waiting`; the host does not consult it before
-# typing.
+# Ready markers are OR'd, so a marker alone cannot say "the box is up unless it
+# is blocked". Freebuff draws its concurrent-session limit, out-of-credits and
+# subscription-limit cards with the composer still on screen, and each one
+# swallows what is typed at it. `blocked_markers` names those screens: the host
+# checks them before the ready markers and refuses to type, reporting
+# `agent_blocked` instead of dropping the task into a card. The worker classifies
+# the same screens as `waiting` (src/pane.ts), and each marker below is a row
+# those panels draw, chosen long enough that ordinary transcript text does not
+# match it. A marker is a substring of the visible screen, so a panel left in the
+# scrollback can refuse a start; that refusal is reported and recoverable, unlike
+# a task typed into a dialog.
 [agent_integrations.launch]
 send_keys_enter_delay_ms = 150
 ready_markers = ["Add to the current task", "Enter a coding task or / for commands"]
+blocked_markers = ["concurrent-session limit across CLI and Desktop", "Press Enter to buy more credits", "Out of credits", "limit reached"]
 
 # Commands the plugin contributes (palette / CLI), namespaced by the host as
 # plugin.agent-of-empires.aoe-freebuf.<id>. The command-id -> worker RPC mapping

@@ -66,10 +66,10 @@ rule, which a plugin-declared agent has none of (verified against aoe 1.21.0:
 the file is ignored and the row stays `Idle`). The flag is the attention signal
 that does work today.
 
-### Row status (api_version 31)
+### Row status (api_version 36)
 
 Agent of Empires' first-class route sets the row's own status: the shipped
-manifest declares `api_version = 31` with an `[[agent_integrations]]` entry, the
+manifest declares `api_version = 36` with an `[[agent_integrations]]` entry, the
 `session.integration` capability, and `send_keys_enter_delay_ms = 150`, the pause
 the host leaves between typing a message and pressing `Enter` (Freebuff's
 composer reads a burst as a paste and drops an `Enter` inside that window). The
@@ -81,12 +81,12 @@ the row's status and to expose Freebuff in `aoe agents`, the agent picker, and
 
 That schema version is also the install floor. The host parses manifests
 strictly and rejects one whose schema version it does not know, so
-`aoe_version` is `>=1.27.0, <2.0.0`: 1.27.0 is the first stable release that
-parses API 31, and an earlier host refuses this manifest rather than installing
-one whose send timing or ready markers it would silently drop. A nightly
-reports the stable release it builds on (`1.26.1-nightly.YYYYMMDD` is matched as
-`1.26.0`), so the floor cannot be a nightly, and this release ships once a
-stable host carrying API 31 is out.
+`aoe_version` is `>=1.28.0, <2.0.0`: 1.28.0 is the first stable release that
+parses API 36 (1.27.0 parses 35), and an earlier host refuses this manifest
+rather than installing one whose send timing or markers it would silently drop.
+A nightly reports the stable release it builds on (`1.28.1-nightly.YYYYMMDD` is
+matched as `1.28.0`), so the floor cannot be a nightly. A host on 1.27.x stays
+on the last release it can parse.
 `src/integration.ts` writes the report from the same pane classification as the
 attention flag, every tick; the attention flag still works on its own, so a
 session stays visible in the attention order either way.
@@ -118,12 +118,22 @@ than having the user's unsent text talked over.
 Declaring no marker keeps the old behavior: the host refuses to type, and a
 suggested session launches with `initial_prompt_error` and its task dropped.
 
-One limit comes with the contract: markers are OR'd, so there is no way to say
-"the box is up unless it is blocked". Freebuff draws its concurrent-session
-limit modal with the composer still on screen, so a session started while the
-account is over the limit can have the task typed into that modal instead of the
-composer. The worker reports that session as `waiting` either way; the host does
-not read that before typing.
+Ready markers are OR'd, so they cannot say "the box is up unless it is blocked".
+Freebuff draws its concurrent-session limit, out-of-credits and subscription-limit
+cards with the composer still on screen, and each one swallows what is typed at
+it. API 36 adds the other half of the contract:
+
+```toml
+blocked_markers = ["concurrent-session limit across CLI and Desktop", "Press Enter to buy more credits", "Out of credits", "limit reached"]
+```
+
+The host checks these before the ready markers. A match means the screen is a
+dialog rather than an input box, so the host types nothing and answers
+`agent_blocked`; the task is refused, not dropped into the card. The worker marks
+the same cards `waiting`. Each marker is a row those panels draw and is long
+enough that ordinary transcript text does not match it, though a panel left in
+the scrollback can still refuse a start — recoverable, unlike a task typed into a
+dialog.
 
 This is not ACP, and not a launch argument: the task arrives as keystrokes into
 Freebuff's own composer, which is the only channel a plugin-declared tool has
@@ -223,7 +233,7 @@ plugin from the TUI, the web dashboard, or `aoe plugin {enable,disable,update}`.
 ## Layout
 
 ```
-aoe-plugin.toml        the manifest (api_version 31, integration, settings, ui, runtime)
+aoe-plugin.toml        the manifest (api_version 36, integration, settings, ui, runtime)
 package.json           build + dev tooling (tsc, eslint, vitest)
 tsconfig.json
 src/
