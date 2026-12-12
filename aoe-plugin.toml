@@ -71,23 +71,23 @@ provider_versions = [">=0.2.36, <1.0.0"]
 command = "freebuff"
 replies = true
 
-# The composer's placeholder, which is what the host matches to know Freebuff's
-# input box is up. A suggested session (or `aoe add --prompt`) is created with a
-# task and the host types it into the pane once that box is on screen; with no
-# marker the host refuses to type, which is why a suggested session on this tool
-# used to launch and report `initial_prompt_error` with the task dropped.
+# The composer placeholder is what the host matches to know Freebuff's input box
+# is up. A suggested session (or `aoe add --prompt`) is created with a task and
+# the host types it into the pane once that box is on screen; with no marker the
+# host refuses to type, which is why a suggested session on this tool used to
+# launch and report `initial_prompt_error` with the task dropped.
 #
-# The marker is a case-insensitive substring of the pane, so it is read from the
-# placeholder Freebuff draws in an empty composer rather than from the prompt
-# glyph: `▍Add to the current task (/ for commands)` in the boxed composer since
-# 0.2.36 (see the captured panes in test/pane.test.ts) and
-# `❯ Add to the current task` in the unboxed one, so the placeholder text covers
-# both. The glyph does not: `❯` also appears on every prompt the transcript
-# echoes, and a marker that matches scrollback would tell the host a box is up
-# while a dialog is the thing on screen. Only the empty composer draws this
-# text, which is the state a freshly launched session is in, and a draft hides
-# it -- so a session already holding a draft is not an input box the host can be
-# sure of, and nothing types over the user's unsent text.
+# Markers are case-insensitive substrings of the pane. Current Freebuff draws
+# `▍Enter a coding task or / for commands` in its empty boxed composer; older
+# builds draw `▍Add to the current task (/ for commands)`, and the pre-0.2.36
+# unboxed composer draws `❯ Add to the current task`. Declare every shape so one
+# plugin build can type into both. The prompt glyph is not a marker: `❯` also
+# appears on every prompt the transcript echoes, and a marker that matches
+# scrollback would tell the host a box is up while a dialog is the thing on
+# screen. Only the empty composer draws this text, which is the state a freshly
+# launched session is in; a draft hides it -- so a session already holding a
+# draft is not an input box the host can be sure of, and nothing types over the
+# user's unsent text.
 #
 # Known limit of the contract: markers are OR'd, so there is no way to say "the
 # box is up unless it is blocked". Freebuff's concurrent-session limit modal is
@@ -97,7 +97,7 @@ replies = true
 # typing.
 [agent_integrations.launch]
 send_keys_enter_delay_ms = 150
-ready_markers = ["Add to the current task"]
+ready_markers = ["Add to the current task", "Enter a coding task or / for commands"]
 
 # Commands the plugin contributes (palette / CLI), namespaced by the host as
 # plugin.agent-of-empires.aoe-freebuf.<id>. The command-id -> worker RPC mapping

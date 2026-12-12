@@ -100,20 +100,20 @@ it:
 
 ```toml
 [agent_integrations.launch]
-ready_markers = ["Add to the current task"]
+ready_markers = ["Add to the current task", "Enter a coding task or / for commands"]
 ```
 
-The marker is a case-insensitive substring of the pane (up to 16 of them, each
-at most 128 characters), and any one match means the input box is up. This one
-is the placeholder Freebuff draws in an empty composer —
-`▍Add to the current task (/ for commands)` inside the boxed composer since
-0.2.36, and `❯ Add to the current task` before that — so it covers both shapes.
-The prompt glyph is not a marker: `❯` also opens every prompt the transcript
-echoes, and a marker matching scrollback would tell the host a box is up while a
-dialog is what is actually on screen. The placeholder is drawn only while the
-composer is empty, which is the state of a freshly launched session; a session
-already holding a draft stays untyped rather than having the user's unsent text
-talked over.
+The markers are case-insensitive substrings of the pane (up to 16 of them, each
+at most 128 characters), and any one match means the input box is up. Current
+Freebuff draws `▍Enter a coding task or / for commands` in its empty boxed
+composer. Older builds draw `▍Add to the current task (/ for commands)` since
+0.2.36, and `❯ Add to the current task` before that, so declaring every shape
+lets one plugin build type into both. The prompt glyph is not a marker: `❯` also
+opens every prompt the transcript echoes, and a marker matching scrollback would
+tell the host a box is up while a dialog is what is actually on screen. The
+placeholder is drawn only while the composer is empty, which is the state of a
+freshly launched session; a session already holding a draft stays untyped rather
+than having the user's unsent text talked over.
 
 Declaring no marker keeps the old behavior: the host refuses to type, and a
 suggested session launches with `initial_prompt_error` and its task dropped.
