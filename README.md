@@ -124,16 +124,19 @@ cards with the composer still on screen, and each one swallows what is typed at
 it. API 36 adds the other half of the contract:
 
 ```toml
-blocked_markers = ["concurrent-session limit across CLI and Desktop", "Press Enter to buy more credits", "Out of credits", "limit reached"]
+blocked_markers = ["concurrent-session limit across CLI and Desktop", "Press Enter to buy more credits", "5 hour limit reached", "5-hour limit reached", "Weekly limit reached", "Subscription limit reached"]
 ```
 
-The host checks these before the ready markers. A match means the screen is a
-dialog rather than an input box, so the host types nothing and answers
-`agent_blocked`; the task is refused, not dropped into the card. The worker marks
-the same cards `waiting`. Each marker is a row those panels draw and is long
-enough that ordinary transcript text does not match it, though a panel left in
-the scrollback can still refuse a start — recoverable, unlike a task typed into a
-dialog.
+The host checks these against the whole visible screen before the ready markers. A
+match means the screen is a dialog rather than an input box, so the host types
+nothing and answers `agent_blocked`; the task is refused, not dropped into the
+card. The worker marks the same cards `waiting`. Each marker is a full card
+phrase, long enough that ordinary transcript text does not match it: a bare
+`limit reached` or `Out of credits` also matches output above a ready composer
+(such as `API rate limit reached, retried successfully`), so the out-of-credits
+card is matched by its `Press Enter to buy more credits` action instead. A panel
+left in the scrollback can still refuse a start — recoverable, unlike a task
+typed into a dialog.
 
 This is not ACP, and not a launch argument: the task arrives as keystrokes into
 Freebuff's own composer, which is the only channel a plugin-declared tool has

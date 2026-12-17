@@ -186,9 +186,9 @@ describe("aoe-plugin.toml", () => {
     // host checks blocked markers first and refuses with `agent_blocked`.
     const cards = [
       "│ Your concurrent-session limit across CLI and Desktop is      │",
-      "│ Out of credits                   │",
-      "│ Press Enter to buy more credits  │",
+      "│ Out of credits                   │\n│ Press Enter to buy more credits  │",
       "│ 5 hour limit reached   │",
+      "│ 5-hour limit reached   │",
       "│ Weekly limit reached   │",
       "│ Subscription limit reached   │",
     ];
@@ -196,6 +196,21 @@ describe("aoe-plugin.toml", () => {
       expect(
         blocked().some((marker) => card.toLowerCase().includes(String(marker).toLowerCase())),
       ).toBe(true);
+    }
+  });
+
+  it("does not let transcript text above a ready composer match a blocked marker", () => {
+    // The host checks blocked markers against the whole visible screen before
+    // it looks for the composer, so a bare `limit reached` or `Out of credits`
+    // refuses a ready composer whose output merely mentions one of them.
+    const transcript = [
+      "API rate limit reached, retried successfully",
+      "Out of credits: none used this turn",
+    ];
+    for (const line of transcript) {
+      expect(
+        blocked().some((marker) => line.toLowerCase().includes(String(marker).toLowerCase())),
+      ).toBe(false);
     }
   });
 
