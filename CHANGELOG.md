@@ -4,6 +4,13 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.4.3](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.2...v0.4.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **launch:** match limit cards by their full phrases ([#68](https://github.com/agent-of-empires/plugin-freebuf/issues/68)) ([939ca1a](https://github.com/agent-of-empires/plugin-freebuf/commit/939ca1a352116f19a7ddf71284ed3d268f75baa5))
+
 ## [0.4.2](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.1...v0.4.2) (2026-12-12)
 
 
