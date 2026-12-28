@@ -18,6 +18,12 @@ import { stripAnsi } from "./pane.js";
 /** Leading rows that may hold the header, account panel, or picker meter. */
 const HEADER_ROWS = 45;
 
+/** Leading rows searched for the unframed session-quota line under the header. */
+const QUOTA_ROWS = 30;
+
+/** A bare pane snippet (tests, partial captures) still reads without a frame. */
+const SHORT_CAPTURE_ROWS = 12;
+
 /** Storybook box borders and blank rows: stripped before joining wrapped text. */
 const BORDER_ONLY = /^[┌┐└┘╭╮╰╯─━═]+$/u;
 
@@ -96,10 +102,18 @@ export interface HoursAccount extends FreebuffUsage {
   session_ids: string[];
 }
 
-function cleanRow(line: string): string {
-  const withoutLeft = line.replace(/^[ \t]*[│┃]/u, "");
+interface CleanRow {
+  text: string;
+  /** A boxed TUI row (`│ ... │`), unlike transcript prose. */
+  framed: boolean;
+}
+
+function cleanRow(line: string): CleanRow {
+  const trimmedEnd = line.trimEnd();
+  const framed = /^[ \t]*[│┃]/u.test(trimmedEnd);
+  const withoutLeft = trimmedEnd.replace(/^[ \t]*[│┃]/u, "");
   const withoutRight = withoutLeft.replace(/[ \t]*[│┃][ \t]*$/u, "");
-  return withoutRight.trim();
+  return { text: withoutRight.trim(), framed };
 }
 
 function parseAmount(value: string): number | null {
@@ -147,11 +161,18 @@ export function parsePaneUsage(text: string): FreebuffUsage | null {
   const rows = lines
     .slice(0, HEADER_ROWS)
     .map(cleanRow)
-    .filter((row) => row !== "" && !BORDER_ONLY.test(row));
+    .filter((row) => row.text !== "" && !BORDER_ONLY.test(row.text));
   if (rows.length === 0) return null;
+
+  // Freebuff draws the header and picker meter inside boxed rows. Reading only
+  // framed rows keeps an unframed transcript quotation from passing as the
+  // meter; a short bare snippet without a border still parses as a fallback.
+  const framedRows = rows.filter((row) => row.framed).map((row) => row.text);
+  const meteredRows =
+    framedRows.length > 0 ? framedRows : lines.length <= SHORT_CAPTURE_ROWS ? rows.map((row) => row.text) : [];
   // Header rows wrap at narrow widths, so match on the joined leading block
   // while keeping individual rows for per-line fields like the tier.
-  const headerText = rows.join(" ").replace(/\s+/g, " ");
+  const headerText = meteredRows.join(" ").replace(/\s+/g, " ");
 
   let source: UsageSource = null;
   let remaining: string | null = null;
@@ -170,7 +191,7 @@ export function parsePaneUsage(text: string): FreebuffUsage | null {
 
   let reset_in: string | null = null;
   let wallet: string | null = null;
-  const dailyRow = rows.find((row) => HOURS_DAILY.test(row));
+  const dailyRow = meteredRows.find((row) => HOURS_DAILY.test(row));
   const dailyText = dailyRow ?? (dailyMatch !== null ? headerText.slice(dailyMatch.index, dailyMatch.index + 180) : null);
   if (dailyText !== null) {
     const reset = RESETS_IN.exec(dailyText);
@@ -180,7 +201,7 @@ export function parsePaneUsage(text: string): FreebuffUsage | null {
   }
 
   let tier: string | null = null;
-  for (const row of rows) {
+  for (const row of meteredRows) {
     const found = parseTier(row);
     if (found !== null) {
       tier = found;
@@ -188,7 +209,13 @@ export function parsePaneUsage(text: string): FreebuffUsage | null {
     }
   }
 
-  const quota = SESSION_QUOTA.exec(headerText);
+  // The session quota sits unframed just below the header box, so read the
+  // leading rows (header/ad/quota) rather than framed rows alone.
+  const quotaText =
+    framedRows.length > 0
+      ? rows.slice(0, QUOTA_ROWS).map((row) => row.text).join(" ").replace(/\s+/g, " ")
+      : headerText;
+  const quota = SESSION_QUOTA.exec(quotaText);
   const sessions_used = quota === null ? null : Number(quota[1]);
   const sessions_limit = quota === null ? null : Number(quota[2]);
   const sessions_kind = quota === null ? null : /^premium/i.test(quota[3]) ? "premium" : "standard";

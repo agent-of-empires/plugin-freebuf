@@ -267,8 +267,12 @@ session there is nothing to parse, and a pane that shows `Balance unavailable`
 or no usage line reports `remaining: null` rather than a guessed balance. Tier
 is parsed from a `Starter plan`, `FREE · ...`, or account line when present; the
 header's `N of M premium sessions used · resets in ...` quota and the picker's
-reset countdown/wallet are included when visible. Captures are capped to the
-leading 45 rows so transcript quotations do not overwrite the header.
+reset countdown/wallet are included when visible. Parsing is a heuristic over
+the leading 45 rows: hours/tier/balance are read from boxed (`│…│`) rows, with
+an unframed fallback only for bare captures of 12 rows or fewer, and the
+unframed session-quota line is read from the leading 30 rows. An unframed
+transcript quotation therefore does not pass as the meter; a quoted line inside
+a boxed transcript panel near the top still can, so the capture stays tight.
 
 ## Status command
 

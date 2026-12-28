@@ -112,14 +112,19 @@ describe("Freebuff usage readout", () => {
     });
   });
 
-  it("ignores a usage line quoted in the transcript below the header", () => {
+  it("ignores unframed transcript usage quotations even within the leading rows", () => {
     const header = HEADER_PANE.split("\n");
+    const quoted = "  quoting 1:00/30:00 hours remaining";
+    expect(parsePaneUsage([...header, quoted].join("\n"))?.remaining).toBe("5:00");
+    // An unframed transcript quote in the leading rows, with no framed meter.
     const transcript = [
-      ...Array.from({ length: 50 }, (_, index) => `  transcript row ${index}`),
-      "  quoting 1:00/30:00 hours remaining",
+      "  transcript row 0",
+      quoted,
+      ...Array.from({ length: 20 }, (_, index) => `  transcript row ${index + 2}`),
     ];
-    expect(parsePaneUsage([...header, ...transcript].join("\n"))?.remaining).toBe("5:00");
     expect(parsePaneUsage(transcript.join("\n"))).toBeNull();
+    // A short bare snippet with no border still parses as a fallback.
+    expect(parsePaneUsage("5/30 hours remaining")).toMatchObject({ remaining: "5", limit: "30" });
   });
 
   it("returns null for a pane with no usage, tier, quota, or balance line", () => {

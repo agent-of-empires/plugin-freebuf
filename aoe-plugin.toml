@@ -114,7 +114,10 @@ blocked_markers = ["concurrent-session limit across CLI and Desktop", "Limited a
 # A provider call the desk or a page can invoke with
 # `aoe plugin call agent-of-empires.aoe-freebuf hours --params '{}'`. The host
 # sends it as the JSON-RPC method `provider.hours`; the worker answers with the
-# hours readout parsed from every live freebuff session's pane header.
+# hours readout parsed from every live freebuff session's pane header. 15 s
+# budgets three concurrent capture waves (12 live panes at 4s each); stopped
+# panes answer empty quickly, and more than 12 live panes can hit the host
+# timeout.
 [[provider_calls]]
 name = "hours"
 timeout_ms = 15000
