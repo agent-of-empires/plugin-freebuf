@@ -61,6 +61,25 @@ const CONCURRENT_LIMIT_TAKEOVER_PANE = [
   "└──────────────────────────────────────────────────────────────┘",
 ].join("\n");
 
+/** Limited access without a plan: one session across CLI and Desktop. */
+const LIMITED_CONCURRENCY_PANE = [
+  "┌──────────────────────────────────────────────────────────────┐",
+  "│ Limited access without a subscription allows one session     │",
+  "│ across CLI and Desktop. Take over to stop the other session  │",
+  "│ and use it here.                                             │",
+  "│ Enter: take over  Esc: back to draft                         │",
+  "└──────────────────────────────────────────────────────────────┘",
+].join("\n");
+
+/** A paid hour already running in another instance. */
+const PAID_SESSION_IN_USE_PANE = [
+  "┌──────────────────────────────────────────────────────────────┐",
+  "│ Your paid session is in use elsewhere. Take over to move it  │",
+  "│ here and stop its current instance.                          │",
+  "│ Enter: take over  Esc: back to draft                         │",
+  "└──────────────────────────────────────────────────────────────┘",
+].join("\n");
+
 /** Freebuff's out-of-credits card, captured at the bottom of the pane. */
 const OUT_OF_CREDITS_PANE = [
   "╭──────────────────────────────────╮",
@@ -335,6 +354,8 @@ describe("pane classification", () => {
     // The box replaces the composer, so the in-flight slot must stay held even
     // though this plugin must not answer its Take over action.
     expect(classifyPane(CONCURRENT_LIMIT_TAKEOVER_PANE)).toBe("waiting");
+    expect(classifyPane(LIMITED_CONCURRENCY_PANE)).toBe("waiting");
+    expect(classifyPane(PAID_SESSION_IN_USE_PANE)).toBe("waiting");
   });
 
   it("reads the bottom-most out-of-credits card as waiting", () => {
@@ -352,6 +373,8 @@ describe("pane classification", () => {
     // is scrollback rather than something the session is blocked on.
     for (const panel of [
       CONCURRENT_LIMIT_TAKEOVER_PANE,
+      LIMITED_CONCURRENCY_PANE,
+      PAID_SESSION_IN_USE_PANE,
       OUT_OF_CREDITS_PANE,
       FIVE_HOUR_LIMIT_PANE,
       WEEKLY_LIMIT_PANE,
@@ -367,6 +390,8 @@ describe("pane classification", () => {
     // what decides the state.
     for (const panel of [
       CONCURRENT_LIMIT_TAKEOVER_PANE,
+      LIMITED_CONCURRENCY_PANE,
+      PAID_SESSION_IN_USE_PANE,
       OUT_OF_CREDITS_PANE,
       FIVE_HOUR_LIMIT_PANE,
       WEEKLY_LIMIT_PANE,

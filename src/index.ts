@@ -26,6 +26,13 @@ import { capturePane, classifyPane } from "./pane.js";
 import { consumeReply, deliverySteps, readReply } from "./replies.js";
 import { MethodNotFoundError, RpcResponse, errorResponse, resultResponse } from "./rpc.js";
 import { sendKeysToPane, type DeliveryOutcome, type KeySender } from "./tmux.js";
+import {
+  formatUsageSummary,
+  groupUsageAccounts,
+  parsePaneUsage,
+  type HoursAccount,
+  type HoursSessionEntry,
+} from "./usage.js";
 
 const RUNTIME = "node";
 
@@ -46,7 +53,7 @@ const REQUEST_TIMEOUT_MS = 5_000;
 // with an id this worker is waiting on.
 const ID_BASE = 900_000;
 
-export function handle(method: string, _params: Record<string, unknown>): Record<string, unknown> {
+export function handle(method: string, _params: Record<string, unknown>): unknown | Promise<unknown> {
   // The host maps a command id to a method; dispatch on the trailing segment so
   // the worker is robust to the host's exact method prefix. A real handler reads
   // `_params` for the request arguments.
@@ -56,17 +63,23 @@ export function handle(method: string, _params: Record<string, unknown>): Record
     const version = providerVersion(root);
     const activities = allProjectActivities(root);
     const running = activities.filter((activity) => activity.status === "running").length;
+    const accounts = groupUsageAccounts([...hoursCache.values()]);
+    const readout = accounts.length === 0 ? "" : ` · ${accounts.map(formatUsageSummary).join(" · ")}`;
     return {
       ok: true,
       runtime: RUNTIME,
       message:
-        version === null
+        (version === null
           ? "Freebuf worker is running; no Freebuff runtime state found"
-          : `Freebuf worker is running · freebuff ${version} · ${running} of ${activities.length} projects active`,
+          : `Freebuf worker is running · freebuff ${version} · ${running} of ${activities.length} projects active`) + readout,
       provider_version: version,
       projects: activities.length,
       running,
+      hours: accounts,
     };
+  }
+  if (command === "hours") {
+    return hoursReadout();
   }
   throw new MethodNotFoundError(method);
 }
@@ -135,9 +148,171 @@ function rejectAllPending(reason: string): void {
   }
 }
 
+// --- usage readout ---------------------------------------------------------
+
+interface FreebuffTarget {
+  id: string;
+  title?: string;
+  projectPath: string;
+}
+
+export interface HoursOptions {
+  configRoot?: string;
+  /** Pane reader, injectable for tests. Null means the pane is unknown. */
+  capture?: (sessionId: string) => Promise<string | null>;
+  /** Host sessions.list call, injectable for tests. */
+  listSessions?: () => Promise<unknown>;
+  now?: number;
+}
+
+export interface HoursResult {
+  ok: boolean;
+  runtime: string;
+  provider_version: string | null;
+  message: string;
+  captured_at: number;
+  count: number;
+  sessions: HoursSessionEntry[];
+  accounts: HoursAccount[];
+  error?: string;
+}
+
+/** Latest usage parsed from each live freebuff session's pane. */
+const hoursCache = new Map<string, HoursSessionEntry>();
+
+function extractFreebuffTargets(sessions: unknown[]): FreebuffTarget[] {
+  const targets: FreebuffTarget[] = [];
+  for (const session of sessions) {
+    if (session === null || typeof session !== "object") continue;
+    const row = session as Record<string, unknown>;
+    if (row.tool !== TOOL || typeof row.id !== "string") continue;
+    const title = typeof row.title === "string" && row.title !== "" ? row.title : undefined;
+    targets.push({
+      id: row.id,
+      projectPath: typeof row.project_path === "string" ? row.project_path : "",
+      ...(title === undefined ? {} : { title }),
+    });
+  }
+  return targets;
+}
+
+/** Record the usage shown by one captured pane; a screen without a readout clears it. */
+function noteUsage(target: FreebuffTarget, pane: string, now: number): HoursSessionEntry | null {
+  const usage = parsePaneUsage(pane);
+  if (usage === null) {
+    hoursCache.delete(target.id);
+    return null;
+  }
+  const entry: HoursSessionEntry = {
+    session_id: target.id,
+    ...(target.title === undefined ? {} : { title: target.title }),
+    usage,
+    captured_at: now,
+  };
+  hoursCache.set(target.id, entry);
+  return entry;
+}
+
+/**
+ * Read the daily-hours readout from each live Freebuff session's pane. The
+ * provider call refreshes on demand; the heartbeat refreshes the same cache
+ * every tick. Sessions whose pane cannot be read keep the last captured
+ * readout (with its original captured_at), or report usage null.
+ */
+export async function hoursReadout(options: HoursOptions = {}): Promise<HoursResult> {
+  const root = options.configRoot ?? configDir();
+  const version = providerVersion(root);
+  const now = options.now ?? Date.now();
+  const capture = options.capture ?? capturePane;
+  const listSessions =
+    options.listSessions ??
+    (() => sendRequest("sessions.list", { exclude: ["archived", "snoozed", "trashed"] }));
+
+  let errorMessage: string | null = null;
+  let sessionRows: unknown;
+  try {
+    const payload = await listSessions();
+    sessionRows = (payload as { sessions?: unknown } | null)?.sessions;
+    if (!Array.isArray(sessionRows)) {
+      errorMessage = `sessions.list returned no session array: ${JSON.stringify(payload)?.slice(0, 200)}`;
+    }
+  } catch (err) {
+    errorMessage = `sessions.list failed: ${err instanceof Error ? err.message : String(err)}`;
+  }
+  if (!Array.isArray(sessionRows)) {
+    const error = errorMessage ?? "sessions.list returned no session array";
+    return {
+      ok: false,
+      runtime: RUNTIME,
+      provider_version: version,
+      message: `Freebuf hours unavailable: ${error}`,
+      error,
+      captured_at: now,
+      count: 0,
+      sessions: [],
+      accounts: [],
+    };
+  }
+
+  const targets = extractFreebuffTargets(sessionRows);
+  const liveIds = new Set(targets.map((target) => target.id));
+  for (const id of [...hoursCache.keys()]) {
+    if (!liveIds.has(id)) hoursCache.delete(id);
+  }
+
+  const sessions: HoursSessionEntry[] = [];
+  for (let index = 0; index < targets.length; index += CAPTURE_CONCURRENCY) {
+    const batch = targets.slice(index, index + CAPTURE_CONCURRENCY);
+    const entries = await Promise.all(
+      batch.map(async (target): Promise<HoursSessionEntry> => {
+        const pane = await capture(target.id);
+        if (pane !== null) {
+          return (
+            noteUsage(target, pane, now) ?? {
+              session_id: target.id,
+              ...(target.title === undefined ? {} : { title: target.title }),
+              usage: null,
+              captured_at: null,
+            }
+          );
+        }
+        const cached = hoursCache.get(target.id);
+        if (cached !== undefined) return cached;
+        return {
+          session_id: target.id,
+          ...(target.title === undefined ? {} : { title: target.title }),
+          usage: null,
+          captured_at: null,
+        };
+      }),
+    );
+    sessions.push(...entries);
+  }
+
+  const accounts = groupUsageAccounts(sessions);
+  let message: string;
+  if (sessions.length === 0) {
+    message = "Freebuf hours: no freebuff sessions";
+  } else if (accounts.length === 0) {
+    message = `Freebuf hours: no hours readout visible in ${sessions.length} freebuff session${sessions.length === 1 ? "" : "s"}`;
+  } else {
+    message = `Freebuf hours: ${accounts.map(formatUsageSummary).join(" · ")}`;
+  }
+  return {
+    ok: true,
+    runtime: RUNTIME,
+    provider_version: version,
+    message,
+    captured_at: now,
+    count: sessions.length,
+    sessions,
+    accounts,
+  };
+}
+
 // --- line handling ---------------------------------------------------------
 
-export function processLine(line: string): RpcResponse | null {
+export function processLine(line: string): RpcResponse | null | Promise<RpcResponse | null> {
   let request: unknown;
   try {
     request = JSON.parse(line);
@@ -164,10 +339,21 @@ export function processLine(line: string): RpcResponse | null {
       String(message.method ?? ""),
       params !== null && typeof params === "object" && !Array.isArray(params) ? (params as Record<string, unknown>) : {},
     );
+    if (result instanceof Promise) {
+      return result.then(
+        (value) => resultResponse(id, value),
+        (err: unknown) => errorResponse(id, err),
+      );
+    }
     return resultResponse(id, result);
   } catch (err) {
     return errorResponse(id, err);
   }
+}
+
+export async function processLineAsync(line: string): Promise<RpcResponse | null> {
+  const response = processLine(line);
+  return response instanceof Promise ? await response : response;
 }
 
 // --- attention heartbeat ---------------------------------------------------
@@ -312,12 +498,10 @@ export async function heartbeat(options: HeartbeatOptions = {}): Promise<void> {
     note(`sessions.list returned no session array: ${JSON.stringify(payload)?.slice(0, 200)}`);
     return;
   }
-  const targets: Array<{ id: string; projectPath: string }> = [];
-  for (const session of sessions) {
-    if (session === null || typeof session !== "object") continue;
-    const row = session as Record<string, unknown>;
-    if (row.tool !== TOOL || typeof row.id !== "string") continue;
-    targets.push({ id: row.id, projectPath: typeof row.project_path === "string" ? row.project_path : "" });
+  const targets = extractFreebuffTargets(sessions);
+  const liveIds = new Set(targets.map((target) => target.id));
+  for (const id of [...hoursCache.keys()]) {
+    if (!liveIds.has(id)) hoursCache.delete(id);
   }
   if (!listed) {
     listed = true;
@@ -330,12 +514,14 @@ export async function heartbeat(options: HeartbeatOptions = {}): Promise<void> {
   for (let index = 0; index < targets.length; index += CAPTURE_CONCURRENCY) {
     const batch = targets.slice(index, index + CAPTURE_CONCURRENCY);
     await Promise.all(
-      batch.map(async ({ id, projectPath }) => {
+      batch.map(async (target) => {
+        const { id, projectPath } = target;
         const pane = await capture(id);
         if (pane === null) {
           note(`pane capture failed for ${id}`); // unknown: leave the claim to decay
           return;
         }
+        noteUsage(target, pane, now);
         const dir = instanceHookDir(id, base);
         const state = classifyPane(pane);
         if (seen.get(id) !== state) {
@@ -424,10 +610,11 @@ export function main(): void {
     if (trimmed === "") {
       return;
     }
-    const response = processLine(trimmed);
-    if (response !== null) {
-      process.stdout.write(JSON.stringify(response) + "\n");
-    }
+    void processLineAsync(trimmed).then((response) => {
+      if (response !== null) {
+        process.stdout.write(JSON.stringify(response) + "\n");
+      }
+    });
   });
   // stdin EOF is the host saying goodbye: stop timers so the process can exit.
   rl.on("close", () => {

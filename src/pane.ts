@@ -99,7 +99,7 @@ const MAX_PANEL_ROWS = 30;
  * panel drew it.
  */
 const CONCURRENT_LIMIT_MESSAGE =
-  /Your concurrent-session limit across CLI and Desktop is reached\.\s*Take over to stop another session and use its slot here\./i;
+  /(?:Your concurrent-session limit across CLI and Desktop is reached\.\s*Take over to stop another session and use its slot here\.|Limited access without a subscription allows one session across CLI and Desktop\.\s*Take over to stop the other session and use it here\.|Your paid session is in use elsewhere\.\s*Take over to move it here and stop its current instance\.)/i;
 const CONCURRENT_LIMIT_ACTION = /^Enter: take over[ \t]+Esc: back to draft$/;
 
 /** The out-of-credits card and its one action. */

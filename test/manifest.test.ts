@@ -186,6 +186,8 @@ describe("aoe-plugin.toml", () => {
     // host checks blocked markers first and refuses with `agent_blocked`.
     const cards = [
       "│ Your concurrent-session limit across CLI and Desktop is      │",
+      "│ Limited access without a subscription allows one session     │",
+      "│ Your paid session is in use elsewhere. Take over to move it  │",
       "│ Out of credits                   │\n│ Press Enter to buy more credits  │",
       "│ 5 hour limit reached   │",
       "│ 5-hour limit reached   │",
@@ -274,6 +276,13 @@ describe("aoe-plugin.toml", () => {
       "process.spawn",
       "session.integration",
     ]);
+  });
+
+  it("declares the hours provider call the desk reads remaining hours through", () => {
+    const calls = manifest.sections.provider_calls ?? [];
+    expect(calls).toHaveLength(1);
+    expect(calls[0].name).toBe("hours");
+    expect(calls[0].timeout_ms).toBe(15000);
   });
 
   it("asks for no row-column, since attention is carried by the host's flag", () => {
