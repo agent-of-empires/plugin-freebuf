@@ -1,69 +1,97 @@
 name: Release
 
-# Merging the release-please PR (release-please.yml) creates the `vX.Y.Z` tag and
-# a GitHub Release whose notes are that version's CHANGELOG.md section, having
-# already bumped package.json, package-lock.json and aoe-plugin.toml. This
-# workflow re-runs the checks, refuses a tag that disagrees with those version
-# fields, and attaches a source archive and its sha256 to that release. Agent of
-# Empires installs the plugin from the archive (or from source).
-#
-# It runs two ways. `workflow_call` is how release-please.yml reaches it on the
-# run that created the release: a release created with GITHUB_TOKEN starts no
-# `published` workflow, and calling a reusable workflow is not an event, so no
-# PAT is involved. `workflow_dispatch` publishes a version cut by hand before
-# release-please was adopted, creating the release when there is none yet.
-
 on:
   workflow_call:
     inputs:
       tag:
-        description: "Tag to release (e.g. v0.1.2)"
-        required: true
         type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release (e.g. v0.1.2)"
+        description: Tag of the draft release to retry
+        type: string
         required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: publish-${{ inputs.tag }}
+  cancel-in-progress: false
+
 env:
-  # `inputs` covers both entry points, so checkout and publishing agree.
   RELEASE_TAG: ${{ inputs.tag }}
 
 jobs:
-  release:
+  resolve:
+    name: Resolve draft release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      sha: ${{ steps.draft.outputs.sha }}
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - name: Resolve the draft's commit
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          number='(0|[1-9][0-9]*)'
+          if [[ ! "$RELEASE_TAG" =~ ^v${number}\.${number}\.${number}$ ]]; then
+            echo "Release tag $RELEASE_TAG must have the stable format vX.Y.Z." >&2
+            exit 1
+          fi
+          release=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json apiUrl,isDraft,isPrerelease,targetCommitish \
+            --jq 'select(.isDraft and (.isPrerelease | not)) | [(.apiUrl | split("/") | last), .targetCommitish] | @tsv')
+          read -r id sha <<< "$release"
+          if [[ ! "$id" =~ ^[0-9]+$ || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Expected a stable draft release pinned to a commit for $RELEASE_TAG." >&2
+            exit 1
+          fi
+          printf 'id=%s\nsha=%s\n' "$id" "$sha" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: resolve
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      RELEASE_SHA: ${{ needs.resolve.outputs.sha }}
+      RELEASE_ID: ${{ needs.resolve.outputs.id }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
+
+      - name: Validate release versions
+        run: |
+          python3 - "$RELEASE_TAG" <<'PY'
+          import json
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          with open("aoe-plugin.toml", "rb") as manifest:
+              versions = [tomllib.load(manifest)["version"]]
+          versions.append(json.loads(Path("package.json").read_text())["version"])
+          lock = json.loads(Path("package-lock.json").read_text())
+          versions.extend((lock["version"], lock["packages"][""]["version"]))
+          tag = sys.argv[1]
+          if any(f"v{version}" != tag for version in versions):
+              raise SystemExit(f"Release tag {tag} does not match manifest and package versions: {versions!r}.")
+          PY
 
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - run: npm install
       - run: npm run lint && npm run build && npm test
-
-      - name: Validate version matches tag
-        run: |
-          set -euo pipefail
-          TAG_VERSION="${RELEASE_TAG#v}"
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          MANIFEST_VERSION="$(python3 -c 'import sys,tomllib; print(tomllib.load(open("aoe-plugin.toml","rb"))["version"])')"
-          echo "tag:            $TAG_VERSION"
-          echo "package.json:   $PKG_VERSION"
-          echo "aoe-plugin.toml: $MANIFEST_VERSION"
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ] || [ "$MANIFEST_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::Tag $RELEASE_TAG disagrees with package.json ($PKG_VERSION) or aoe-plugin.toml ($MANIFEST_VERSION)."
-            echo "Tags come from merging the release-please PR, which bumps both fields first."
-            exit 1
-          fi
 
       - name: Build source archive
         run: |
@@ -73,33 +101,45 @@ jobs:
           sha256sum "${NAME}.tar.gz" > "${NAME}.tar.gz.sha256"
           cat "${NAME}.tar.gz.sha256"
 
-      - name: Extract release notes
-        run: |
-          set -euo pipefail
-          # The release PR wrote this version's section into CHANGELOG.md.
-          awk -v heading="## [${RELEASE_TAG#v}]" '
-            index($0, "## [") == 1 { if (found) exit; found = index($0, heading) == 1; next }
-            found
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "No user-facing changes." > release-notes.md
-          fi
-          cat release-notes.md
-
-      - name: Attach the archive
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          NAME="aoe-freebuf-${RELEASE_TAG}"
-          # release-please already created this release; only a hand-cut tag from
-          # the dispatch fallback still needs one.
-          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            gh release upload "${RELEASE_TAG}" \
-              "${NAME}.tar.gz" "${NAME}.tar.gz.sha256" --clobber
-          else
-            gh release create "${RELEASE_TAG}" \
-              --title "${RELEASE_TAG}" \
-              --notes-file release-notes.md \
-              "${NAME}.tar.gz" "${NAME}.tar.gz.sha256"
-          fi
+          archive="aoe-freebuf-$RELEASE_TAG.tar.gz"
+          endpoint="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          verify_draft() {
+            local draft remote_commit
+            draft=$(gh api "$endpoint") || return
+            remote_commit=$(gh api -H 'Accept: application/vnd.github.sha' \
+              "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG") || return
+            if [[ "$remote_commit" != "$RELEASE_SHA" ]] || ! jq -e --arg tag "$RELEASE_TAG" \
+              --arg sha "$RELEASE_SHA" '.draft and (.prerelease | not) and .tag_name == $tag and .target_commitish == $sha' \
+              <<< "$draft" > /dev/null; then
+              echo "The tag and draft must still point to the tested commit for $RELEASE_TAG." >&2
+              return 1
+            fi
+            printf '%s\n' "$draft"
+          }
+
+          draft=$(verify_draft)
+          uploaded=()
+          for asset in "$archive" "$archive.sha256"; do
+            name=${asset##*/}
+            previous=$(jq -r --arg name "$name" '.assets[] | select(.name == $name).id' <<< "$draft")
+            if [[ -n "$previous" ]]; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$previous"
+            fi
+            encoded=$(jq -nr --arg name "$name" '$name | @uri')
+            id=$(curl --fail-with-body --silent --show-error --request POST \
+              --header "Authorization: Bearer $GH_TOKEN" --header 'Content-Type: application/octet-stream' \
+              --data-binary "@$asset" "https://uploads.github.com/$endpoint/assets?name=$encoded" \
+              | jq -er 'select(.state == "uploaded").id')
+            uploaded+=("$id")
+          done
+          draft=$(verify_draft)
+          jq -e --args '.assets as $assets | all($ARGS.positional[]; . as $id |
+            any($assets[]; (.id | tostring) == $id and .state == "uploaded"))' "${uploaded[@]}" <<< "$draft" > /dev/null
+          gh api -X PATCH "$endpoint" -f tag_name="$RELEASE_TAG" \
+            -f target_commitish="$RELEASE_SHA" -F draft=false \
+            | jq -e --arg tag "$RELEASE_TAG" 'select((.draft | not) and .tag_name == $tag).html_url'
