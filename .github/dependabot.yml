@@ -22,6 +22,40 @@ updates:
       npm-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # The ESLint parser requires classic TypeScript below 6.1.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
+      # Development and host builds use Node 22.
+      - dependency-name: "@types/node"
+        versions: [">=23.0.0"]
+
+  # The host compiler uses its own manifest and does not load ESLint.
+  - package-ecosystem: "npm"
+    directory: "/scripts/build-deps"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+      - "javascript"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 14
+      semver-major-days: 28
+    groups:
+      npm-host-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "@types/node"
+        versions: [">=23.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
