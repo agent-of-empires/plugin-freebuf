@@ -8,7 +8,7 @@
     "aoe-freebuf-worker": "dist/index.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "node node_modules/typescript-native/bin/tsc",
     "lint": "eslint src test",
     "test": "vitest run"
   },
@@ -16,8 +16,9 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
     "eslint": "^10.16.0",
-    "typescript": "^5.5.0",
+    "typescript": "5.9.3",
     "typescript-eslint": "^8.75.0",
+    "typescript-native": "npm:typescript@7.0.2",
     "vitest": "^5.1.2"
   }
 }
