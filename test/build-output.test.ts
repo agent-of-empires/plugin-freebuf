@@ -102,6 +102,7 @@ describe("build output stays inside .aoe-build/", () => {
     // The runtime entrypoint is `.aoe-build/node/bin/aoe-freebuf-worker`, which
     // wraps this file; a green hash with no worker would still be broken.
     expect(existsSync(path.join(work, WORKER))).toBe(true);
+    expect(existsSync(path.join(work, BUILD_DIR, "node_modules", "eslint", "package.json"))).toBe(false);
   }, 180_000);
 
   it("declares no build step that installs into the source root", () => {

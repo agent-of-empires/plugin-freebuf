@@ -4,9 +4,6 @@
 // compiling in the source root instead would add node_modules/.bin symlinks and
 // dist files outside that directory, breaking the load-time re-hash and dropping
 // the plugin to community trust on the next start.
-//
-// `npm install --prefix .aoe-build` treats that prefix as its working directory,
-// so package.json and the lockfile are staged there first.
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -16,11 +13,12 @@ const root = process.cwd();
 const build = resolve(root, ".aoe-build");
 
 mkdirSync(build, { recursive: true });
+// npm can check the engines of omitted dependencies in a shared lockfile.
 for (const name of ["package.json", "package-lock.json"]) {
-  copyFileSync(resolve(root, name), resolve(build, name));
+  copyFileSync(resolve(root, "scripts", "build-deps", name), resolve(build, name));
 }
 
-execFileSync("npm", ["install", "--prefix", build, "--no-audit", "--no-fund"], {
+execFileSync("npm", ["ci", "--prefix", build, "--no-audit", "--no-fund"], {
   cwd: root,
   stdio: "inherit",
 });
