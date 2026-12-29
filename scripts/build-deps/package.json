@@ -3,6 +3,6 @@
   "private": true,
   "dependencies": {
     "@types/node": "22.20.8",
-    "typescript": "5.9.3"
+    "typescript": "7.0.2"
   }
 }
