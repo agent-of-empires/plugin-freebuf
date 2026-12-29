@@ -303,7 +303,10 @@ version is never bumped or tagged by hand:
 2. `release-please.yml` keeps one `chore(release): X.Y.Z` PR open that bumps
    `package.json`, `package-lock.json` and the manifest's `version`, and writes
    this version's `CHANGELOG.md` section from those subjects.
-3. Merging that PR creates the `vX.Y.Z` tag and a GitHub Release whose body is
+3. GitHub creates `pull_request` workflow runs for that PR in an
+   approval-required state; a maintainer with write access must select
+   **Approve workflows to run** in the merge box so the required checks run.
+4. Merging that PR creates the `vX.Y.Z` tag and a GitHub Release whose body is
    that version's changelog section, and the same run calls `release.yml` to
    re-run the checks, refuse a tag that disagrees with either version field, and
    attach the source archive and its `sha256`.
