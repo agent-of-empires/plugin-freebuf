@@ -4,6 +4,13 @@ All notable changes to Freebuf will be documented in this file.
 
 The format follows [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.4.4](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.3...v0.4.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* **hooks:** allow Git merge and autosquash messages ([#87](https://github.com/agent-of-empires/plugin-freebuf/issues/87)) ([7ea743c](https://github.com/agent-of-empires/plugin-freebuf/commit/7ea743c842a6e3aa817e5dd751d2a7c637f30e2e))
+
 ## [0.4.3](https://github.com/agent-of-empires/plugin-freebuf/compare/v0.4.2...v0.4.3) (2026-12-17)
 
 
