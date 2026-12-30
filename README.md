@@ -294,28 +294,31 @@ and the [plugin API reference](https://agent-of-empires.com/docs/plugin-api/).
 
 ## Release
 
-Releases are automated with
-[release-please](https://github.com/googleapis/release-please), the npm-side
-counterpart of the release-plz flow the Agent of Empires core repo uses, so a
-version is never bumped or tagged by hand:
+Release Please opens a PR with the next version and changelog. If GitHub
+requests approval to run the bot's checks, select **Approve workflows to run**
+on the latest commit. Review the release PR and merge after CI passes.
 
-1. Merge to `main` with a Conventional Commit subject (`feat:`, `fix:`, ...).
-2. `release-please.yml` keeps one `chore(release): X.Y.Z` PR open that bumps
-   `package.json`, `package-lock.json` and the manifest's `version`, and writes
-   this version's `CHANGELOG.md` section from those subjects.
-3. GitHub creates `pull_request` workflow runs for that PR in an
-   approval-required state; a maintainer with write access must select
-   **Approve workflows to run** in the merge box so the required checks run.
-4. Merging that PR creates the `vX.Y.Z` tag and a GitHub Release whose body is
-   that version's changelog section, and the same run calls `release.yml` to
-   re-run the checks, refuse a tag that disagrees with either version field, and
-   attach the source archive and its `sha256`.
+Before using this workflow, enable a tag ruleset that covers stable release
+tags and blocks updates and deletions without bypass, while allowing Release
+Please to create tags. The publisher cannot lock a tag during publication.
 
-No personal access token or secret is required: the release is created with
-`GITHUB_TOKEN`, and `release.yml` is invoked as a reusable workflow rather than
-by an event, which is the one way to keep an action's own token doing the work
-(`GITHUB_TOKEN` cannot start a separate workflow run). To publish a version cut
-by hand, use `gh workflow run release.yml -f tag=vX.Y.Z`.
+A retry leaves invalid or unexpected draft assets untouched. Ask a maintainer
+to inspect the draft if publication stops for this reason or if workflow files
+changed on `main` after the tagged commit. A retry of an older version does not
+replace a newer stable release as Latest. If a newer run supersedes a pending
+publisher, retry the unpublished draft from `main`.
+
+The merge tags the release commit and creates a draft. GitHub Actions checks
+that exact commit and uploads the source archive and SHA-256 before making
+it public. Retry an unpublished draft with
+`gh workflow run release.yml --ref main -f tag=vX.Y.Z`. Do not move release tags
+or use this workflow to change an already published release.
+
+If Release Please fails before creating a draft, fix the failure and rerun
+**Release Please** from `main` (`gh workflow run release-please.yml --ref main`).
+Use `release.yml` only after a draft exists. If a tag exists but the draft
+cannot be recovered, leave the tag unchanged and ask a maintainer to recover
+the draft for that exact commit.
 
 To get listed in the Agent of Empires featured index, see the authoring guide's
 publishing section.
